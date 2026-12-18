@@ -30,7 +30,7 @@ Stage 1 is the only stage that reads the dump. It keeps what the later stages
 need in a SQLite file:
 
 - every item with a cast (P161), whatever its class, with its classes, original
-  languages, publication dates and cast in statement order;
+  languages, genres (P136), publication dates and cast in statement order;
 - every human's names;
 - every award and nomination statement (P166, P1411), with its "for work",
   ceremony and date;
@@ -71,7 +71,49 @@ dump takes a while before anything new is read.
 `--limit` counts dump lines from the start of the file, so a trial on the
 first 100,000 lines can be inspected, then extended by running again with a
 higher limit or none. A database is tied to the dump it was started from: a
-run with a different dump is refused.
+run with a different dump is refused. So is a database written by an older
+stage 1 that lacks one of the current tables, because resuming it would fill
+that table for the later lines only; start a new database instead.
+
+## Stage 2: recognising films
+
+Stage 2 reads the database stage 1 wrote, and decides which of its works are
+films. A film is a work that is an instance of film (Q11424), or of any class
+beneath it through "subclass of" links. It runs in seconds and rebuilds its
+tables each time:
+
+- `film_classes`: every class beneath film, marked if it is animated or
+  pornographic, and with the listed class that excludes it, if any;
+- `films`: the works kept;
+- `excluded_films`: the works excluded, with the class or genre that excluded
+  each and the reason.
+
+A work is excluded if **any** of its classes or genres puts it under one of
+three rules. When several apply, the reason given is the first:
+
+1. **animated**: a class is animated film (Q202866) or beneath it. The casts
+   of animated films are recorded as voice actors (P725), which stage 1 does
+   not read.
+2. **pornographic**: a class or genre is pornographic film (Q185529) or
+   beneath it. Only works declared pornographic are excluded; erotic film and
+   other neighbouring classes are kept.
+3. **listed**: a class is on the reviewed exclusion list,
+   `wikidata_cinema_graph/data/film_class_exclusions.csv`, or beneath a class
+   on it. The list excludes what is not a released feature or short film, such
+   as film projects, music videos, television specials and pilots, alternative
+   cuts and advertisements, together with documentaries, fan, student,
+   no-budget and direct-to-video films. Television films and short films are
+   kept. A listed class that is not beneath film is refused as a mistake.
+
+```bash
+python scripts/stage2.py --db ~/datasets/wikidata-graph/wikidata-graph.db
+```
+
+`--exclusions` gives another list in the same format. On the 2026-12-07 dump
+there are 875 classes beneath film, 70 of them animated, 20 pornographic and
+178 listed or beneath a listed class. Of 210,410 works in a film class, 206,223
+are kept as films, and 1,020 animated, 1,698 pornographic and 1,469 listed are
+excluded.
 
 ## Development
 

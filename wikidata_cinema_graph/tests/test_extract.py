@@ -77,6 +77,9 @@ def test_work():
             statement("P31", "Q24869"),
             statement("P31", "Q999", rank="deprecated"),
             statement("P364", "Q1860"),
+            statement("P136", "Q185529"),
+            statement("P136", "Q130232"),
+            statement("P136", "Q998", rank="deprecated"),
             statement("P577", time_value("+1997-12-19T00:00:00Z")),
             statement("P577", time_value("+1998-00-00T00:00:00Z", precision=9)),
             statement("P161", "Q2", qualifiers={"P1545": "1"}),
@@ -91,6 +94,7 @@ def test_work():
     assert work.names.label == "First Film"
     assert work.classes == ("Q11424", "Q24869")
     assert work.languages == ("Q1860",)
+    assert work.genres == ("Q185529", "Q130232")
     assert work.dates == (("+1997-12-19T00:00:00Z", 11), ("+1998-00-00T00:00:00Z", 9))
     assert work.cast == (
         extract.Credit(person="Q2", order=0, ordinal="1"),
@@ -199,6 +203,7 @@ def test_real_film():
     assert work.names.enwiki == "Titanic (1997 film)"
     assert work.classes == ("Q11424",)
     assert work.languages == ("Q1860",)  # English
+    assert "Q130232" in work.genres and len(work.genres) == 7  # drama film among 7
     assert work.dates[0] == ("+1997-12-19T00:00:00Z", 11)
     assert work.cast[0] == extract.Credit("Q38111", 0, None)  # DiCaprio first
     assert len(work.cast) == 51

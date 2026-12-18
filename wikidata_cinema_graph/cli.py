@@ -1,10 +1,13 @@
-"""The stage 1 command: ``scripts/stage1.py``. See README.md."""
+"""The stage commands, ``scripts/stage1.py`` and ``scripts/stage2.py``.
+
+See README.md.
+"""
 
 import argparse
 import sys
 from pathlib import Path
 
-from . import dump, parallel, store
+from . import dump, films, parallel, store
 from .stage1 import DumpMismatch, Progress, _resume_point, run
 
 # Measured on the first 2 million lines of the 7 December 2026 dump: the worker
@@ -56,7 +59,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
-    conn = store.connect(args.db)
+    try:
+        conn = store.connect(args.db)
+    except store.OlderDatabase as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     try:
         dump_name, dump_size = args.dump.name, args.dump.stat().st_size
         started, _ = _resume_point(conn, dump_name, dump_size)
@@ -99,6 +106,42 @@ def main(argv=None) -> int:
         f"{ending}: read lines {summary.started_line + 1:,} to {summary.last_line:,},"
         f" kept {summary.lines_kept:,}, {summary.records:,} records,"
         f" {summary.elapsed:,.0f}s",
+        flush=True,
+    )
+    return 0
+
+
+def stage2(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Stage 2: decide which works with a cast are films, rebuilding"
+        " stage 2's tables in the SQLite file stage 1 wrote."
+    )
+    parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
+    parser.add_argument(
+        "--exclusions",
+        type=Path,
+        help="the reviewed list of excluded film classes; the packaged one by default",
+    )
+    args = parser.parse_args(argv)
+
+    # Connecting would create an empty file, so a wrong path must stop here.
+    if not args.db.exists():
+        print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
+        return 2
+    try:
+        conn = store.connect(args.db)
+    except store.OlderDatabase as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    try:
+        s = films.build(conn, films.load_exclusions(args.exclusions))
+    finally:
+        conn.close()
+    print(
+        f"{s.classes:,} classes beneath film ({s.animated_classes:,} animated,"
+        f" {s.pornographic_classes:,} pornographic, {s.listed_classes:,} listed);"
+        f" {s.films:,} films kept, {s.animated:,} animated,"
+        f" {s.pornographic:,} pornographic and {s.listed:,} listed excluded",
         flush=True,
     )
     return 0

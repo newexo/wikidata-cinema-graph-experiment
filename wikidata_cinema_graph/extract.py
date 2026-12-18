@@ -16,6 +16,7 @@ CEREMONY = "P805"  # statement is subject of
 POINT_IN_TIME = "P585"
 SERIES_ORDINAL = "P1545"
 ORIGINAL_LANGUAGE = "P364"
+GENRE = "P136"
 PUBLICATION_DATE = "P577"
 LABEL_LANGUAGES = ("en", "mul")
 # Sitelinks named "...wiki" that are not a Wikipedia language edition.
@@ -65,6 +66,7 @@ class Work:
     names: Names
     classes: tuple[str, ...]
     languages: tuple[str, ...]
+    genres: tuple[str, ...]
     dates: tuple[tuple[str, int], ...]
     cast: tuple[Credit, ...]
 
@@ -170,6 +172,7 @@ def extract(entity: dict, route: Route) -> list:
                 _names(entity),
                 classes=_items(entity, "P31"),
                 languages=_items(entity, ORIGINAL_LANGUAGE),
+                genres=_items(entity, GENRE),
                 dates=_dates(entity),
                 cast=_cast(entity),
             )
