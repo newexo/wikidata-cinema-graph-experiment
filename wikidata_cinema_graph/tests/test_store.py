@@ -51,7 +51,7 @@ def test_human(db):
 
 
 def test_an_item_that_is_both_human_and_work_has_its_names_once(db):
-    work = extract.Work("Q2", NAMES, (), (), (), ())
+    work = extract.Work("Q2", NAMES, (), (), (), (), ())
     store.write(db, [extract.Human("Q2", NAMES), work])
     assert rows(db, "SELECT count(*) FROM names") == [(1,)]
     assert rows(db, "SELECT count(*) FROM aliases") == [(2,)]
@@ -64,6 +64,7 @@ def test_work(db):
         NAMES,
         classes=("Q11424", "Q24869"),
         languages=("Q1860",),
+        genres=("Q185529", "Q130232"),
         dates=(("+1997-12-19T00:00:00Z", 11),),
         cast=(extract.Credit("Q2", 0, "1"), extract.Credit("Q3", 1, None)),
     )
@@ -74,6 +75,10 @@ def test_work(db):
         ("Q100", 1, "Q24869"),
     ]
     assert rows(db, "SELECT * FROM work_languages") == [("Q100", 0, "Q1860")]
+    assert rows(db, "SELECT * FROM work_genres") == [
+        ("Q100", 0, "Q185529"),
+        ("Q100", 1, "Q130232"),
+    ]
     assert rows(db, "SELECT * FROM work_dates") == [
         ("Q100", 0, "+1997-12-19T00:00:00Z", 11)
     ]
@@ -130,3 +135,13 @@ def test_an_unknown_record_is_refused(db):
 
 def test_connection_is_sqlite(db):
     assert isinstance(db, sqlite3.Connection)
+
+
+def test_a_database_missing_a_newer_table_is_refused(tmp_path):
+    """Resuming it would fill the new table for later lines only."""
+    path = tmp_path / "w.db"
+    conn = store.connect(path)
+    conn.execute("DROP TABLE work_genres")
+    conn.close()
+    with pytest.raises(store.OlderDatabase, match="work_genres"):
+        store.connect(path)

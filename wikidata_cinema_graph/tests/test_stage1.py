@@ -236,3 +236,13 @@ def test_main_refuses_another_dump(tmp_path, capsys):
     cli.main(["--dump", str(first), "--db", str(db_path), "--limit", "4"])
     assert cli.main(["--dump", str(second), "--db", str(db_path)]) == 2
     assert "a.json.bz2" in capsys.readouterr().err
+
+
+def test_main_refuses_a_database_from_an_older_stage1(tmp_path, capsys):
+    dump_path = write_dump(tmp_path / "dump.json.bz2")
+    db_path = tmp_path / "w.db"
+    conn = store.connect(db_path)
+    conn.execute("DROP TABLE work_genres")
+    conn.close()
+    assert cli.main(["--dump", str(dump_path), "--db", str(db_path)]) == 2
+    assert "work_genres" in capsys.readouterr().err

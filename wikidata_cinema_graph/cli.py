@@ -56,7 +56,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
-    conn = store.connect(args.db)
+    try:
+        conn = store.connect(args.db)
+    except store.OlderDatabase as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     try:
         dump_name, dump_size = args.dump.name, args.dump.stat().st_size
         started, _ = _resume_point(conn, dump_name, dump_size)
