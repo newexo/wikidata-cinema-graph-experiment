@@ -2,7 +2,7 @@
 
 import sys
 
-from wikidata_cinema_graph.stage1 import main
+from wikidata_cinema_graph.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())
