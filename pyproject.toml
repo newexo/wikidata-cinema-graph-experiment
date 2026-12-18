@@ -1,6 +1,6 @@
 [project]
 name = "wikidata_cinema_graph"
-version = "0.0.2"
+version = "0.1.0"
 description = "Builds a cinema collaboration graph from the Wikidata dump"
 authors = [{ name = "Reuben Brasher", email = "rkbrasher@gmail.com" }]
 license = "MIT"
