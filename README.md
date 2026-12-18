@@ -30,7 +30,7 @@ Stage 1 is the only stage that reads the dump. It keeps what the later stages
 need in a SQLite file:
 
 - every item with a cast (P161), whatever its class, with its classes, original
-  languages, publication dates and cast in statement order;
+  languages, genres (P136), publication dates and cast in statement order;
 - every human's names;
 - every award and nomination statement (P166, P1411), with its "for work",
   ceremony and date;
@@ -71,7 +71,9 @@ dump takes a while before anything new is read.
 `--limit` counts dump lines from the start of the file, so a trial on the
 first 100,000 lines can be inspected, then extended by running again with a
 higher limit or none. A database is tied to the dump it was started from: a
-run with a different dump is refused.
+run with a different dump is refused. So is a database written by an older
+stage 1 that lacks one of the current tables, because resuming it would fill
+that table for the later lines only; start a new database instead.
 
 ## Development
 

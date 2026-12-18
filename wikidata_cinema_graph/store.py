@@ -25,6 +25,8 @@ TABLES = {
     " class TEXT NOT NULL, PRIMARY KEY (work, position)",
     "work_languages": "work TEXT NOT NULL, position INTEGER NOT NULL,"
     " language TEXT NOT NULL, PRIMARY KEY (work, position)",
+    "work_genres": "work TEXT NOT NULL, position INTEGER NOT NULL,"
+    " genre TEXT NOT NULL, PRIMARY KEY (work, position)",
     "work_dates": "work TEXT NOT NULL, position INTEGER NOT NULL, time TEXT NOT NULL,"
     " precision INTEGER NOT NULL, PRIMARY KEY (work, position)",
     "cast_members": "work TEXT NOT NULL, position INTEGER NOT NULL,"
@@ -58,9 +60,26 @@ INDEXES = {
 }
 
 
+class OlderDatabase(Exception):
+    """The database was written by a stage 1 that lacked some of its tables."""
+
+
 def connect(path: Path | str) -> sqlite3.Connection:
-    """Open the database, creating stage 1's tables if they are missing."""
+    """Open the database, creating stage 1's tables in a new one.
+
+    A database that already has stage 1's tables but lacks one, because an
+    older stage 1 wrote it, is refused: resuming it would fill the new table for
+    the later lines only.
+    """
     conn = sqlite3.connect(path)
+    existing = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
+    missing = sorted(set(TABLES) - existing)
+    if "runs" in existing and missing:
+        conn.close()
+        raise OlderDatabase(
+            f"{path} was written by an older stage 1 without {', '.join(missing)};"
+            " start a new database"
+        )
     conn.execute("PRAGMA journal_mode = WAL")
     for table, columns in TABLES.items():
         conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({columns})")
@@ -109,6 +128,10 @@ def _work(conn, work: extract.Work) -> None:
     conn.executemany(
         "INSERT INTO work_languages VALUES (?, ?, ?)",
         [(q, i, lang) for i, lang in enumerate(work.languages)],
+    )
+    conn.executemany(
+        "INSERT INTO work_genres VALUES (?, ?, ?)",
+        [(q, i, g) for i, g in enumerate(work.genres)],
     )
     conn.executemany(
         "INSERT INTO work_dates VALUES (?, ?, ?, ?)",
