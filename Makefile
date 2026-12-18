@@ -31,12 +31,20 @@ check: format-check lint test
 # Run tests with coverage enforcement (terminal output only)
 # Omit patterns are configured in pyproject.toml [tool.coverage.run].
 coverage:
+	poetry run coverage erase
+	rm -f .coverage.*
 	poetry run coverage run --source=$(PACKAGE) -m pytest
+	# Children terminated mid-save leave files combine cannot read.
+	poetry run coverage combine -q 2>/dev/null; rm -f .coverage.*
 	poetry run coverage report --fail-under=$(COVERAGE_FAIL)
 
 # Run tests with coverage and produce an HTML report
 coverage-html:
+	poetry run coverage erase
+	rm -f .coverage.*
 	poetry run coverage run --source=$(PACKAGE) -m pytest
+	# Children terminated mid-save leave files combine cannot read.
+	poetry run coverage combine -q 2>/dev/null; rm -f .coverage.*
 	poetry run coverage report --fail-under=$(COVERAGE_FAIL)
 	poetry run coverage html
 	@echo "HTML coverage report generated at htmlcov/index.html"

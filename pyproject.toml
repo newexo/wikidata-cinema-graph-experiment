@@ -1,6 +1,6 @@
 [project]
 name = "wikidata_cinema_graph"
-version = "0.0.2"
+version = "0.1.0"
 description = "Builds a cinema collaboration graph from the Wikidata dump"
 authors = [{ name = "Reuben Brasher", email = "rkbrasher@gmail.com" }]
 license = "MIT"
@@ -9,7 +9,7 @@ readme = "README.md"
 # themselves at <4.0 against an unbounded range. Equivalent to the old
 # Poetry-style `python = "^3.11.5"`. The floor is art-graph's.
 requires-python = ">=3.11.5,<4.0"
-dependencies = []
+dependencies = ["indexed-bzip2 (>=2.0.1,<3)", "orjson (>=3.11,<4)"]
 
 [tool.poetry]
 packages = [{ include = "wikidata_cinema_graph" }]
@@ -58,6 +58,12 @@ select = ["E", "F", "I", "UP", "ERA001"]
 testpaths = ["wikidata_cinema_graph/tests"]
 
 [tool.coverage.run]
+# The parallel pass runs in child processes, and its reader leaves with
+# os._exit, so coverage measures each process and the results are combined.
+concurrency = ["multiprocessing"]
+parallel = true
+sigterm = true
+patch = ["_exit"]
 omit = [
     "*/tests/*",
     "*/__pycache__/*",

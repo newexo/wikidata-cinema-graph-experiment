@@ -24,6 +24,55 @@ pip install poetry==2.5.1
 poetry install
 ```
 
+## Stage 1: reading the dump
+
+Stage 1 is the only stage that reads the dump. It keeps what the later stages
+need in a SQLite file:
+
+- every item with a cast (P161), whatever its class, with its classes, original
+  languages, publication dates and cast in statement order;
+- every human's names;
+- every award and nomination statement (P166, P1411), with its "for work",
+  ceremony and date;
+- every "subclass of" link (P279), and the "instance of" and "part of" links
+  (P31, P361) of award categories.
+
+Names are the label (English, else the multilingual default), aliases in those
+languages, the English Wikipedia title, the number of Wikipedia language
+editions and the revision ID. Deprecated statements are not kept.
+
+```bash
+python scripts/stage1.py --dump /path/to/latest-all.json.bz2 \
+    --db ~/datasets/wikidata-graph/wikidata-graph.db --limit 100000
+```
+
+The pass runs in parallel. A reader process decompresses the dump with
+several threads (`--threads`, 8 by default) and cuts it into batches of whole
+lines (`--batch-mb`, 4 by default). Worker processes (`--workers`, 6 by
+default) pick out the lines stage 1 wants and parse them. The command's own
+process is the only one that writes to SQLite, and it writes the batches in
+order. With `--workers 0`, everything happens in one process, in blocks of
+`--block-size` lines (10,000 by default).
+
+On a 12-core machine with 32 GB of memory, the defaults read the whole
+2026-12-07 dump (104 GB compressed, 122.5 million lines) in 67 minutes. No
+single process used more than 1.3 GB of memory, and the database came to 2.6 GB.
+The first 2 million lines alone took 44 seconds. The settings were chosen by
+timing that slice: more workers barely helped, because the reader sets the
+pace, and batches of 2 to 16 MB were all much faster than 64 MB ones.
+
+Each batch, or block, is committed together with a row in the `progress`
+table, and each run is recorded in `runs`, with how it was run. A run that is
+stopped or fails loses only the batch it was in: running the same command
+again skips, without parsing, every line up to the last committed one, and
+carries on. Skipping still decompresses those lines, so resuming late in the
+dump takes a while before anything new is read.
+
+`--limit` counts dump lines from the start of the file, so a trial on the
+first 100,000 lines can be inspected, then extended by running again with a
+higher limit or none. A database is tied to the dump it was started from: a
+run with a different dump is refused.
+
 ## Development
 
 `make check` runs the formatting check, the linter and the tests, as CI does.
