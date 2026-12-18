@@ -121,18 +121,91 @@ def test_a_rebuild_replaces_the_previous_result(db):
     films.build(db, {"Q4": "television film"})
     films.build(db, {})
     assert column(db, "SELECT work FROM films") == ["W1", "W2", "W5", "W7"]
-    assert column(db, "SELECT class FROM film_classes WHERE excluded_by") == []
+    listed = "SELECT class FROM film_classes WHERE excluded_by IS NOT NULL"
+    assert column(db, listed) == []
 
 
 def test_build_reports_its_counts(db):
     assert films.build(db, {"Q4": "television film"}) == films.Summary(
         classes=7,
         animated_classes=2,
+        pornographic_classes=0,
         listed_classes=2,
         films=2,
         animated=2,
+        pornographic=0,
         listed=2,
     )
+
+
+PORN = films.PORNOGRAPHIC_FILM
+
+
+def add_pornography(db):
+    """Pornographic film beneath film, a kind of it, and works declaring them."""
+    db.executemany(
+        "INSERT INTO links VALUES (?, 'P279', ?)",
+        [(PORN, FILM), ("Q7", PORN)],
+    )
+    for work, classes, genres in [
+        ("P1", [FILM], ["Q1", PORN]),  # a film whose genre is pornographic
+        ("P2", [FILM], ["Q7"]),  # its genre is a kind of pornographic film
+        ("P3", ["Q7"], []),  # its class is a kind of pornographic film
+        ("P4", [FILM], ["Q1"]),  # a drama: kept
+        ("P5", ["Q3"], [PORN]),  # animated as well
+        ("P6", ["Q4"], [PORN]),  # listed as well
+    ]:
+        db.execute("INSERT INTO works VALUES (?)", (work,))
+        db.executemany(
+            "INSERT INTO work_classes VALUES (?, ?, ?)",
+            [(work, i, c) for i, c in enumerate(classes)],
+        )
+        db.executemany(
+            "INSERT INTO work_genres VALUES (?, ?, ?)",
+            [(work, i, g) for i, g in enumerate(genres)],
+        )
+    db.commit()
+
+
+def test_a_work_with_a_genre_or_class_beneath_pornographic_film_is_excluded(db):
+    add_pornography(db)
+    films.build(db, {"Q4": "television film"})
+    assert db.execute(
+        "SELECT work, class FROM excluded_films"
+        " WHERE reason = 'pornographic' ORDER BY work"
+    ).fetchall() == [("P1", PORN), ("P2", "Q7"), ("P3", "Q7"), ("P6", PORN)]
+    assert "P4" in column(db, "SELECT work FROM films")
+
+
+def test_animated_takes_precedence_over_pornographic(db):
+    add_pornography(db)
+    films.build(db, {})
+    assert db.execute(
+        "SELECT reason FROM excluded_films WHERE work = 'P5'"
+    ).fetchall() == [("animated",)]
+
+
+def test_pornographic_takes_precedence_over_listed(db):
+    add_pornography(db)
+    films.build(db, {"Q4": "television film"})
+    assert db.execute(
+        "SELECT reason FROM excluded_films WHERE work = 'P6'"
+    ).fetchall() == [("pornographic",)]
+
+
+def test_pornographic_classes_are_marked(db):
+    add_pornography(db)
+    films.build(db, {})
+    assert column(db, "SELECT class FROM film_classes WHERE pornographic") == [
+        "Q185529",
+        "Q7",
+    ]
+
+
+def test_build_counts_pornographic_works(db):
+    add_pornography(db)
+    summary = films.build(db, {"Q4": "television film"})
+    assert (summary.pornographic_classes, summary.pornographic) == (2, 4)
 
 
 def test_exclusions_are_read_from_a_csv_file(tmp_path):
@@ -165,6 +238,7 @@ def test_the_stage2_command_builds_the_tables(tmp_path, capsys):
 
     out = capsys.readouterr().out
     assert "2 films" in out and "2 animated" in out and "2 listed" in out
+    assert "0 pornographic" in out
     conn = store.connect(path)
     assert column(conn, "SELECT work FROM films") == ["W1", "W2"]
     conn.close()
@@ -174,8 +248,22 @@ def test_the_stage2_command_uses_the_packaged_list_by_default(tmp_path):
     path = tmp_path / "w.db"
     conn = store.connect(path)
     fill(conn)
+    packaged = films.load_exclusions()
+    conn.executemany(
+        "INSERT INTO links VALUES (?, 'P279', ?)", [(q, FILM) for q in packaged]
+    )
+    conn.commit()
     conn.close()
+
     assert cli.stage2(["--db", str(path)]) == 0
+
+    conn = store.connect(path)
+    used = column(
+        conn,
+        "SELECT DISTINCT excluded_by FROM film_classes WHERE excluded_by IS NOT NULL",
+    )
+    assert used == sorted(packaged)
+    conn.close()
 
 
 def test_the_stage2_command_refuses_a_missing_database(tmp_path, capsys):
@@ -183,3 +271,12 @@ def test_the_stage2_command_refuses_a_missing_database(tmp_path, capsys):
     assert cli.stage2(["--db", str(path)]) == 2
     assert "missing.db" in capsys.readouterr().err
     assert not path.exists()
+
+
+def test_the_stage2_command_refuses_a_database_from_an_older_stage1(tmp_path, capsys):
+    path = tmp_path / "w.db"
+    conn = store.connect(path)
+    conn.execute("DROP TABLE work_genres")
+    conn.close()
+    assert cli.stage2(["--db", str(path)]) == 2
+    assert "work_genres" in capsys.readouterr().err

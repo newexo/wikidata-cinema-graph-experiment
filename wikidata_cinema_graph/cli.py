@@ -128,15 +128,20 @@ def stage2(argv=None) -> int:
     if not args.db.exists():
         print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
         return 2
-    conn = store.connect(args.db)
+    try:
+        conn = store.connect(args.db)
+    except store.OlderDatabase as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
     try:
         s = films.build(conn, films.load_exclusions(args.exclusions))
     finally:
         conn.close()
     print(
         f"{s.classes:,} classes beneath film ({s.animated_classes:,} animated,"
-        f" {s.listed_classes:,} listed); {s.films:,} films kept,"
-        f" {s.animated:,} animated and {s.listed:,} listed excluded",
+        f" {s.pornographic_classes:,} pornographic, {s.listed_classes:,} listed);"
+        f" {s.films:,} films kept, {s.animated:,} animated,"
+        f" {s.pornographic:,} pornographic and {s.listed:,} listed excluded",
         flush=True,
     )
     return 0

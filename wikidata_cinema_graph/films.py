@@ -10,6 +10,13 @@ beneath it, or is on the reviewed exclusion list or beneath a class on it.
 Animated films are excluded because their casts are recorded as voice actors
 (P725), which stage 1 does not read.
 
+A work is also excluded if it is declared pornographic: a class or a genre
+(P136) of it is pornographic film (Q185529) or beneath it. Only that declaration
+counts; erotic film and other classes that border on it are kept.
+
+When several rules exclude a work, its reason is the first that applies:
+animated, then pornographic, then listed.
+
 Stage 2 runs in seconds, so it rebuilds its tables from scratch every time.
 """
 
@@ -22,15 +29,17 @@ from . import directories
 
 FILM = "Q11424"
 ANIMATED_FILM = "Q202866"
+PORNOGRAPHIC_FILM = "Q185529"
 
 EXCLUSIONS = "film_class_exclusions.csv"
 
 TABLES = {
     # excluded_by: the listed class this class is, or lies beneath; else NULL.
     "film_classes": "class TEXT PRIMARY KEY, animated INTEGER NOT NULL,"
-    " excluded_by TEXT",
+    " pornographic INTEGER NOT NULL, excluded_by TEXT",
     "films": "work TEXT PRIMARY KEY",
-    # class: the animated or listed class that excluded the work.
+    # class: the class, or for a pornographic work possibly the genre, that
+    # excluded the work.
     "excluded_films": "work TEXT PRIMARY KEY, class TEXT NOT NULL,"
     " reason TEXT NOT NULL",
 }
@@ -44,23 +53,28 @@ _BENEATH = """
     )
     SELECT class FROM beneath"""
 
-# Per film work: whether any class is animated, the first animated class, and
+# Per film work: the first animated class, the first pornographic class, and
 # the first listed class that excludes it.
 _WORKS = """
-    SELECT work_classes.work, MAX(film_classes.animated),
+    SELECT work_classes.work,
         MIN(CASE WHEN film_classes.animated THEN work_classes.class END),
+        MIN(CASE WHEN film_classes.pornographic THEN work_classes.class END),
         MIN(film_classes.excluded_by)
     FROM work_classes JOIN film_classes ON film_classes.class = work_classes.class
     GROUP BY work_classes.work"""
+
+_GENRES = "SELECT work, genre FROM work_genres ORDER BY work, position"
 
 
 @dataclass(frozen=True)
 class Summary:
     classes: int
     animated_classes: int
+    pornographic_classes: int
     listed_classes: int
     films: int
     animated: int
+    pornographic: int
     listed: int
 
 
@@ -87,6 +101,11 @@ def build(conn: sqlite3.Connection, exclusions: dict[str, str]) -> Summary:
     if stray:
         raise ValueError(f"not beneath film ({FILM}): {', '.join(stray)}")
     animated = _beneath(conn, ANIMATED_FILM)
+    pornographic = _beneath(conn, PORNOGRAPHIC_FILM)
+    pornographic_genre: dict[str, str] = {}
+    for work, genre in conn.execute(_GENRES):
+        if genre in pornographic:
+            pornographic_genre.setdefault(work, genre)
     excluded_by: dict[str, str] = {}
     for listed in sorted(exclusions):
         for c in _beneath(conn, listed):
@@ -97,13 +116,19 @@ def build(conn: sqlite3.Connection, exclusions: dict[str, str]) -> Summary:
             conn.execute(f"DROP TABLE IF EXISTS {table}")
             conn.execute(f"CREATE TABLE {table} ({columns})")
         conn.executemany(
-            "INSERT INTO film_classes VALUES (?, ?, ?)",
-            [(c, c in animated, excluded_by.get(c)) for c in sorted(film)],
+            "INSERT INTO film_classes VALUES (?, ?, ?, ?)",
+            [
+                (c, c in animated, c in pornographic, excluded_by.get(c))
+                for c in sorted(film)
+            ],
         )
         kept, excluded = [], []
-        for work, is_animated, animated_class, listed_class in conn.execute(_WORKS):
-            if is_animated:
+        for work, animated_class, porn_class, listed_class in conn.execute(_WORKS):
+            porn = porn_class or pornographic_genre.get(work)
+            if animated_class is not None:
                 excluded.append((work, animated_class, "animated"))
+            elif porn is not None:
+                excluded.append((work, porn, "pornographic"))
             elif listed_class is not None:
                 excluded.append((work, listed_class, "listed"))
             else:
@@ -114,8 +139,10 @@ def build(conn: sqlite3.Connection, exclusions: dict[str, str]) -> Summary:
     return Summary(
         classes=len(film),
         animated_classes=len(animated & film),
+        pornographic_classes=len(pornographic & film),
         listed_classes=len(excluded_by),
         films=len(kept),
         animated=sum(1 for e in excluded if e[2] == "animated"),
+        pornographic=sum(1 for e in excluded if e[2] == "pornographic"),
         listed=sum(1 for e in excluded if e[2] == "listed"),
     )
