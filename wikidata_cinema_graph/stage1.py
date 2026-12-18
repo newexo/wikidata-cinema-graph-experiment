@@ -8,17 +8,14 @@ extended, or turned into the full pass, by running again with a higher limit or
 none.
 """
 
-import argparse
 import json
-import sys
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import islice
-from pathlib import Path
 
-from . import dump, extract, lines, store
+from . import extract, lines, store
 from ._version import __version__
 from .awards import AWARD_ROOTS
 
@@ -67,6 +64,142 @@ def _resume_point(conn, dump_name, dump_size):
     return last_line or 0, bool(finished)
 
 
+@dataclass(frozen=True)
+class Block:
+    """Consecutive dump lines ending at ``last_line``, and what was kept from them."""
+
+    last_line: int
+    lines: int
+    lines_kept: int
+    records: list
+    dump_ended: bool = False
+
+
+def _blocks_from_lines(source, started_line, block_size, limit, award_roots):
+    """Route and extract lines in this process, a block at a time."""
+    skipped = sum(1 for _ in islice(source, started_line))  # no parsing
+    if skipped < started_line:
+        raise DumpMismatch(
+            f"the dump ended at line {skipped:,}, before the last"
+            f" committed line {started_line:,}"
+        )
+    line_no = started_line
+    kept, found, n = 0, [], 0
+    for raw in source:
+        line_no += 1
+        n += 1
+        if raw.startswith(b"{"):
+            route = lines.route(raw, award_roots=award_roots)
+            if route.keep:
+                try:
+                    entity = json.loads(raw.rstrip(b",\n"))
+                except ValueError as e:
+                    raise ValueError(f"dump line {line_no:,}: {e}") from e
+                found.extend(extract.extract(entity, route))
+                kept += 1
+        at_limit = limit is not None and line_no >= limit
+        if n == block_size or at_limit:
+            yield Block(line_no, n, kept, found)
+            kept, found, n = 0, [], 0
+        if at_limit:
+            return
+    yield Block(line_no, n, kept, found, dump_ended=True)
+
+
+def _start_run(
+    conn,
+    *,
+    dump_name,
+    dump_size,
+    limit,
+    block_size=None,
+    workers=None,
+    batch_bytes=None,
+):
+    """Record a run: a single-process run has a block size in lines, a parallel
+    run has workers and a batch size in bytes."""
+    started_line, finished = _resume_point(conn, dump_name, dump_size)
+    run_id = conn.execute(
+        "INSERT INTO runs (dump_name, dump_size, block_size, workers, batch_bytes,"
+        " line_limit, started_line, started_at, version)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            dump_name,
+            dump_size,
+            block_size,
+            workers,
+            batch_bytes,
+            limit,
+            started_line,
+            _now(),
+            __version__,
+        ),
+    ).lastrowid
+    conn.commit()
+    return run_id, started_line, finished
+
+
+def _write_blocks(conn, run_id, started_line, finished, blocks, clock, report):
+    """Commit each block with its progress row, in order, and finish the run."""
+    store.drop_indexes(conn)
+    (block,) = conn.execute("SELECT coalesce(max(block), 0) FROM progress").fetchone()
+    start = clock()
+    line_no, kept, records, reached_end = started_line, 0, 0, False
+    try:
+        for b in blocks:
+            reached_end = b.dump_ended
+            if not b.lines:
+                continue
+            store.write(conn, b.records)
+            block += 1
+            line_no = b.last_line
+            kept += b.lines_kept
+            records += len(b.records)
+            elapsed = clock() - start
+            progress = Progress(
+                block,
+                line_no,
+                b.lines_kept,
+                len(b.records),
+                elapsed,
+                (line_no - started_line) / elapsed if elapsed > 0 else 0.0,
+            )
+            conn.execute(
+                "INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    block,
+                    run_id,
+                    line_no,
+                    b.lines_kept,
+                    len(b.records),
+                    elapsed,
+                    progress.lines_per_second,
+                    _now(),
+                ),
+            )
+            conn.commit()
+            if report:
+                report(progress)
+    except BaseException:
+        conn.rollback()
+        raise
+
+    store.create_indexes(conn)
+    elapsed = clock() - start
+    ended = reached_end or finished
+    conn.execute(
+        "UPDATE runs SET last_line = ?, finished_dump = ?, finished_at = ?"
+        " WHERE run = ?",
+        (line_no, int(ended), _now(), run_id),
+    )
+    conn.commit()
+    return Summary(run_id, started_line, line_no, kept, records, ended, elapsed)
+
+
+def _wanted(finished, limit, started_line):
+    return not finished and (limit is None or limit > started_line)
+
+
 def run(
     dump_lines: Iterable[bytes],
     conn,
@@ -79,156 +212,22 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     report: Callable[[Progress], None] | None = None,
 ) -> Summary:
-    """Read ``dump_lines`` into ``conn``, resuming after the last committed block."""
+    """Read ``dump_lines`` into ``conn`` in this process, resuming after the
+    last committed block."""
     if block_size < 1:
         raise ValueError("block_size must be at least 1")
-    started_line, finished = _resume_point(conn, dump_name, dump_size)
-    run_id = conn.execute(
-        "INSERT INTO runs (dump_name, dump_size, block_size, line_limit,"
-        " started_line, started_at, version) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (dump_name, dump_size, block_size, limit, started_line, _now(), __version__),
-    ).lastrowid
-    conn.commit()
-    store.drop_indexes(conn)
-
-    (block,) = conn.execute("SELECT coalesce(max(block), 0) FROM progress").fetchone()
-    start = clock()
-    line_no = started_line
-    kept = records = block_kept = block_records = block_lines = 0
-    reached_end = False
-
-    def commit_block():
-        nonlocal block, block_kept, block_records, block_lines
-        block += 1
-        elapsed = clock() - start
-        progress = Progress(
-            block,
-            line_no,
-            block_kept,
-            block_records,
-            elapsed,
-            (line_no - started_line) / elapsed if elapsed > 0 else 0.0,
+    run_id, started_line, finished = _start_run(
+        conn,
+        dump_name=dump_name,
+        dump_size=dump_size,
+        block_size=block_size,
+        limit=limit,
+    )
+    blocks = (
+        _blocks_from_lines(
+            iter(dump_lines), started_line, block_size, limit, award_roots
         )
-        conn.execute(
-            "INSERT INTO progress VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                block,
-                run_id,
-                line_no,
-                block_kept,
-                block_records,
-                elapsed,
-                progress.lines_per_second,
-                _now(),
-            ),
-        )
-        conn.commit()
-        block_kept = block_records = block_lines = 0
-        if report:
-            report(progress)
-
-    try:
-        if not finished and (limit is None or limit > started_line):
-            source = iter(dump_lines)
-            skipped = sum(1 for _ in islice(source, started_line))  # no parsing
-            if skipped < started_line:
-                raise DumpMismatch(
-                    f"the dump ended at line {skipped:,}, before the last"
-                    f" committed line {started_line:,}"
-                )
-            for raw in source:
-                line_no += 1
-                block_lines += 1
-                if raw.startswith(b"{"):
-                    route = lines.route(raw, award_roots=award_roots)
-                    if route.keep:
-                        try:
-                            entity = json.loads(raw.rstrip(b",\n"))
-                        except ValueError as e:
-                            raise ValueError(f"dump line {line_no:,}: {e}") from e
-                        found = extract.extract(entity, route)
-                        store.write(conn, found)
-                        kept += 1
-                        block_kept += 1
-                        records += len(found)
-                        block_records += len(found)
-                if block_lines == block_size:
-                    commit_block()
-                if limit is not None and line_no >= limit:
-                    break
-            else:
-                reached_end = True
-            if block_lines:
-                commit_block()
-    except BaseException:
-        conn.rollback()
-        raise
-
-    store.create_indexes(conn)
-    elapsed = clock() - start
-    conn.execute(
-        "UPDATE runs SET last_line = ?, finished_dump = ?, finished_at = ?"
-        " WHERE run = ?",
-        (line_no, int(reached_end or finished), _now(), run_id),
+        if _wanted(finished, limit, started_line)
+        else iter(())
     )
-    conn.commit()
-    return Summary(
-        run_id, started_line, line_no, kept, records, reached_end or finished, elapsed
-    )
-
-
-def _print_progress(p: Progress) -> None:
-    print(
-        f"block {p.block:,}: line {p.last_line:,}, kept {p.lines_kept:,},"
-        f" {p.records:,} records, {p.lines_per_second:,.0f} lines/s,"
-        f" {p.elapsed:,.0f}s",
-        flush=True,
-    )
-
-
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Stage 1: read the Wikidata dump into the SQLite file,"
-        " resuming after the last committed block."
-    )
-    parser.add_argument("--dump", type=Path, required=True, help="the .json.bz2 dump")
-    parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
-    parser.add_argument(
-        "--limit", type=int, help="stop after this dump line, counted from the start"
-    )
-    parser.add_argument("--block-size", type=int, default=10_000)
-    args = parser.parse_args(argv)
-
-    args.db.parent.mkdir(parents=True, exist_ok=True)
-    conn = store.connect(args.db)
-    try:
-        with dump.lines(args.dump) as dump_lines:
-            started, _ = _resume_point(conn, args.dump.name, args.dump.stat().st_size)
-            if started:
-                print(f"resuming after line {started:,}", flush=True)
-            summary = run(
-                dump_lines,
-                conn,
-                dump_name=args.dump.name,
-                dump_size=args.dump.stat().st_size,
-                block_size=args.block_size,
-                limit=args.limit,
-                report=_print_progress,
-            )
-    except DumpMismatch as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 2
-    finally:
-        conn.close()
-    ending = (
-        "end of the dump"
-        if summary.finished_dump
-        else f"stopped at line {summary.last_line:,}"
-    )
-    print(
-        f"{ending}: read lines {summary.started_line + 1:,} to {summary.last_line:,},"
-        f" kept {summary.lines_kept:,}, {summary.records:,} records,"
-        f" {summary.elapsed:,.0f}s",
-        flush=True,
-    )
-    return 0
+    return _write_blocks(conn, run_id, started_line, finished, blocks, clock, report)

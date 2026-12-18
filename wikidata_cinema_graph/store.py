@@ -36,7 +36,8 @@ TABLES = {
     "links": "subject TEXT NOT NULL, property TEXT NOT NULL, target TEXT NOT NULL",
     "runs": """
         run INTEGER PRIMARY KEY, dump_name TEXT NOT NULL, dump_size INTEGER NOT NULL,
-        block_size INTEGER NOT NULL, line_limit INTEGER, started_line INTEGER NOT NULL,
+        block_size INTEGER, workers INTEGER, batch_bytes INTEGER,
+        line_limit INTEGER, started_line INTEGER NOT NULL,
         last_line INTEGER, finished_dump INTEGER NOT NULL DEFAULT 0,
         started_at TEXT NOT NULL, finished_at TEXT, version TEXT NOT NULL""",
     "progress": """

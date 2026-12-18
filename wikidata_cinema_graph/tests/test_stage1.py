@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from .. import stage1, store
+from .. import cli, stage1, store
 from .dump_line import line, statement
 
 WORK = line(
@@ -204,13 +204,16 @@ def write_dump(path, lines=DUMP):
 def test_main_runs_a_trial_and_extends_it(tmp_path, capsys):
     dump_path = write_dump(tmp_path / "dump.json.bz2")
     db_path = tmp_path / "data" / "w.db"
-    args = ["--dump", str(dump_path), "--db", str(db_path), "--block-size", "3"]
+    args = [
+        *("--dump", str(dump_path), "--db", str(db_path)),
+        *("--workers", "0", "--block-size", "3"),
+    ]
 
-    assert stage1.main([*args, "--limit", "4"]) == 0
+    assert cli.main([*args, "--limit", "4"]) == 0
     out = capsys.readouterr().out
     assert "block 1" in out and "stopped at line 4" in out
 
-    assert stage1.main(args) == 0
+    assert cli.main(args) == 0
     out = capsys.readouterr().out
     assert "resuming after line 4" in out and "end of the dump" in out
 
@@ -219,6 +222,10 @@ def test_main_runs_a_trial_and_extends_it(tmp_path, capsys):
     assert conn.execute("SELECT DISTINCT dump_name FROM runs").fetchall() == [
         ("dump.json.bz2",)
     ]
+    assert conn.execute("SELECT block_size, workers FROM runs").fetchall() == [
+        (3, None),
+        (3, None),
+    ]
     conn.close()
 
 
@@ -226,6 +233,6 @@ def test_main_refuses_another_dump(tmp_path, capsys):
     db_path = tmp_path / "w.db"
     first = write_dump(tmp_path / "a.json.bz2")
     second = write_dump(tmp_path / "b.json.bz2")
-    stage1.main(["--dump", str(first), "--db", str(db_path), "--limit", "4"])
-    assert stage1.main(["--dump", str(second), "--db", str(db_path)]) == 2
+    cli.main(["--dump", str(first), "--db", str(db_path), "--limit", "4"])
+    assert cli.main(["--dump", str(second), "--db", str(db_path)]) == 2
     assert "a.json.bz2" in capsys.readouterr().err
