@@ -154,6 +154,33 @@ a credited cast, and 27,245 core actors, 61 of them by an honorary award alone.
 Of 1,368,406 cast statements on films, 2,168 point to an item that is not a
 human and 2,305 to a human with no label, and are dropped.
 
+## Fame marking sheets
+
+A measure of fame for reducing the core is still to be chosen. One way to test
+a measure is to see whether people recognise what it ranks highly, so
+`scripts/fame_sheets.py` draws a seeded sample of core actors and core films
+and writes marking sheets for people to fill in:
+
+- `actors-sheet.csv`: `number,name,recognise as an actor (y/n)`;
+- `films-sheet.csv`: `number,title,year,recognise as a film (y/n)`;
+- `actors-key.csv` and `films-key.csv`: `number,qid`, mapping each sheet's
+  rows back to the Wikidata items.
+
+A sheet shows only a name, or a title and year, so a marker isn't prompted by
+anything else. The sample is drawn uniformly without replacement from the core
+sorted by QID, actors first and then films, with Python's `random.Random`, so
+the same database and seed always give the same files. A film's year is that of
+its earliest publication date, and a film with no label is shown as
+"(no label)". The database is opened read-only, and an existing file is never
+overwritten.
+
+```bash
+python scripts/fame_sheets.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out sheets/
+```
+
+`--seed`, `--actors` and `--films` default to 20261219, 200 and 100, the values
+the sheets of 2026-12-19 were drawn with from the core of the 2026-12-07 dump.
+
 ## Development
 
 `make check` runs the formatting check, the linter and the tests, as CI does.
