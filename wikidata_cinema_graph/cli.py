@@ -1,16 +1,19 @@
-"""The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``, and
-``scripts/fame_sheets.py``.
+"""The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``, and the
+GEN-373 commands, ``scripts/fame_sheets.py``, ``scripts/familiarity.py`` and
+``scripts/familiarity_summary.py``.
 
 See README.md.
 """
 
 import argparse
+import csv
 import sqlite3
 import sys
 from pathlib import Path
 
 from . import core, dump, films, parallel, store
 from . import fame_sheets as fame_sheets_
+from . import familiarity as familiarity_
 from .stage1 import DumpMismatch, Progress, _resume_point, run
 
 # Measured on the first 2 million lines of the 7 December 2026 dump: the worker
@@ -244,4 +247,99 @@ def fame_sheets(argv=None) -> int:
         f" {no_year:,} without a year",
         flush=True,
     )
+    return 0
+
+
+def familiarity(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Ask local Ollama models whether they recognise the fame sheets'"
+        " items and their decoys, writing a CSV of answers per model."
+    )
+    parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
+    parser.add_argument(
+        "--sheets", type=Path, required=True, help="the directory of the sheets"
+    )
+    parser.add_argument(
+        "--prefix",
+        default="2026-12-19-",
+        help="the sheets' file name prefix; 2026-12-19- by default",
+    )
+    parser.add_argument("--out", type=Path, required=True, help="the results directory")
+    parser.add_argument(
+        "--model", action="append", required=True, help="an Ollama model; repeatable"
+    )
+    parser.add_argument("--seed", type=int, default=familiarity_.SEED)
+    parser.add_argument("--decoys", type=int, default=familiarity_.DECOYS)
+    args = parser.parse_args(argv)
+
+    if not args.db.exists():
+        print(f"refused: {args.db} does not exist", file=sys.stderr)
+        return 2
+    conn = sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credits'"
+        ).fetchone():
+            print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
+            return 2
+        try:
+            items = familiarity_.items(
+                conn, args.sheets, args.prefix, args.seed, args.decoys
+            )
+        except familiarity_.TooFew as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        args.out.mkdir(parents=True, exist_ok=True)
+        with open(args.out / "items.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(["kind", "number", "qid", "text", "year"])
+            w.writerows([(i.kind, i.number, i.qid, i.text, i.year) for i in items])
+        for model in args.model:
+            path = args.out / f"{model.replace(':', '_')}.csv"
+            familiarity_.run(conn, familiarity_.ollama(model), items, path)
+            print(f"{model}: {len(items):,} items answered in {path}", flush=True)
+    finally:
+        conn.close()
+    return 0
+
+
+def _marks(path: Path, kind: str) -> dict[tuple[str, str], int]:
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))[1:]
+    return {(kind, r[0]): int(r[-1].strip().lower() == "y") for r in rows}
+
+
+def familiarity_summary(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Compare each model's answers with one marker's marks."
+    )
+    parser.add_argument(
+        "--results", type=Path, required=True, help="the familiarity command's --out"
+    )
+    parser.add_argument("--actors-marks", type=Path, required=True)
+    parser.add_argument("--films-marks", type=Path, required=True)
+    args = parser.parse_args(argv)
+
+    marks = {
+        **_marks(args.actors_marks, "actor"),
+        **_marks(args.films_marks, "film"),
+    }
+    print(
+        f"{'model':34} {'kind':5} {'n':>4} {'yes':>5} {'decoy':>6} {'verif':>6}"
+        f" {'k(yes)':>7} {'k(ver)':>7} {'ver|y':>6} {'ver|n':>6}"
+    )
+    for path in sorted(args.results.glob("*.csv")):
+        if path.name == "items.csv":
+            continue
+        with open(path, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        for s in familiarity_.summarise(rows, marks):
+            print(
+                f"{path.stem:34} {s.kind:5} {s.items:4} {s.yes:5.0%} {s.decoy_yes:6.0%}"
+                f" {s.verified:6.0%} {s.kappa_yes:7.2f} {s.kappa_verified:7.2f}"
+                f" {s.verified_if_marked:6.0%} {s.verified_if_unmarked:6.0%}"
+            )
+    a = [v for (k, _), v in marks.items() if k == "actor"]
+    m = [v for (k, _), v in marks.items() if k == "film"]
+    print(f"{sum(a)} of {len(a)} actors and {sum(m)} of {len(m)} films marked y")
     return 0
