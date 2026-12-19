@@ -1,0 +1,122 @@
+qid,label,family,kind
+Q3110061,Golden Globe Award for Best Actor in a Leading Role,Q1011547,competitive
+Q593098,Golden Globe Award for Best Actor – Motion Picture Drama,Q1011547,competitive
+Q181883,Golden Globe Award for Best Actor – Motion Picture Musical or Comedy,Q1011547,competitive
+Q1011564,Golden Globe Award for Best Actress in a Motion Picture – Musical or Comedy,Q1011547,competitive
+Q463085,Golden Globe Award for Best Actress – Motion Picture Drama,Q1011547,competitive
+Q878902,Golden Globe Award for Best Animated Feature Film,Q1011547,competitive
+Q586356,Golden Globe Award for Best Director,Q1011547,competitive
+Q2856444,Golden Globe Award for Best English-Language Foreign Film,Q1011547,competitive
+Q3772959,Golden Globe Award for Best Film Promoting International Understanding,Q1011547,competitive
+Q3110063,Golden Globe Award for Best Motion Picture,Q1011547,competitive
+Q1011509,Golden Globe Award for Best Motion Picture – Drama,Q1011547,competitive
+Q670282,Golden Globe Award for Best Motion Picture – Musical or Comedy,Q1011547,competitive
+Q387380,Golden Globe Award for Best Non-English Language Film,Q1011547,competitive
+Q1422140,Golden Globe Award for Best Original Score,Q1011547,competitive
+Q1472235,Golden Globe Award for Best Original Song,Q1011547,competitive
+Q849124,Golden Globe Award for Best Screenplay,Q1011547,competitive
+Q723830,Golden Globe Award for Best Supporting Actor – Motion Picture,Q1011547,competitive
+Q822907,Golden Globe Award for Best Supporting Actress – Motion Picture,Q1011547,competitive
+Q1534906,Golden Globe Award for New Star of the Year – Actor,Q1011547,competitive
+Q1291221,Golden Globe Award for New Star of the Year – Actress,Q1011547,competitive
+Q640353,Golden Globe Cecil B. DeMille Award,Q1011547,honorary
+Q3110055,Golden Globe Special Award – Juvenile Performance,Q1011547,honorary
+Q3110053,Golden Globe for best actress,Q1011547,competitive
+Q1534911,Henrietta Award,Q1011547,honorary
+Q3946618,Samuel Goldwyn International Award,Q1011547,honorary
+Q137423654,Academy Award for Achievement in Casting,Q19020,competitive
+Q103916,Academy Award for Best Actor,Q19020,competitive
+Q103618,Academy Award for Best Actress,Q19020,competitive
+Q106800,Academy Award for Best Animated Feature,Q19020,competitive
+Q917808,Academy Award for Best Animated Short Film,Q19020,competitive
+Q22253133,"Academy Award for Best Art Direction, Black and White",Q19020,competitive
+Q22253131,"Academy Award for Best Art Direction, Color",Q19020,competitive
+Q501004,Academy Award for Best Assistant Director,Q19020,competitive
+Q131520,Academy Award for Best Cinematography,Q19020,competitive
+Q21995139,"Academy Award for Best Cinematography, Black-and-White",Q19020,competitive
+Q21995136,"Academy Award for Best Cinematography, Color",Q19020,competitive
+Q277536,Academy Award for Best Costume Design,Q19020,competitive
+Q22120095,"Academy Award for Best Costume Design, Black-and-White",Q19020,competitive
+Q22120066,"Academy Award for Best Costume Design, Color",Q19020,competitive
+Q498690,Academy Award for Best Dance Direction,Q19020,competitive
+Q103360,Academy Award for Best Director,Q19020,competitive
+Q3451157,Academy Award for Best Director (Comedy Picture),Q19020,competitive
+Q21995338,Academy Award for Best Director (Dramatic Picture),Q19020,competitive
+Q1425151,Academy Award for Best Documentary (Short Subject),Q19020,competitive
+Q111332,Academy Award for Best Documentary Feature Film,Q19020,competitive
+Q3886463,Academy Award for Best Engineering Effects,Q19020,competitive
+Q281939,Academy Award for Best Film Editing,Q19020,competitive
+Q105304,Academy Award for Best International Feature Film,Q19020,competitive
+Q1324407,Academy Award for Best Live Action Short Film,Q19020,competitive
+Q3886465,"Academy Award for Best Live Action Short Film, Color",Q19020,competitive
+Q3886464,"Academy Award for Best Live Action Short Film, Comedy",Q19020,competitive
+Q22335251,"Academy Award for Best Live Action Short Film, One-Reel",Q19020,competitive
+Q487136,Academy Award for Best Makeup and Hairstyling,Q19020,competitive
+Q22235329,Academy Award for Best Original Dramatic Score,Q19020,competitive
+Q22752868,Academy Award for Best Original Dramatic or Comedy Score,Q19020,competitive
+Q4671338,Academy Award for Best Original Musical Score,Q19020,competitive
+Q22235305,Academy Award for Best Original Musical or Comedy Score,Q19020,competitive
+Q488651,Academy Award for Best Original Score,Q19020,competitive
+Q22752734,"Academy Award for Best Original Score, no Musical",Q19020,competitive
+Q112243,Academy Award for Best Original Song,Q19020,competitive
+Q22344608,Academy Award for Best Original Song Score,Q19020,competitive
+Q102427,Academy Award for Best Picture,Q19020,competitive
+Q277751,Academy Award for Best Production Design,Q19020,competitive
+Q22752811,"Academy Award for Best Score, Adaptation or Treatment",Q19020,competitive
+Q2297175,"Academy Award for Best Short Subject, Novelty",Q19020,competitive
+Q1401974,"Academy Award for Best Short Subject, Two-reel",Q19020,competitive
+Q830079,Academy Award for Best Sound,Q19020,competitive
+Q488645,Academy Award for Best Sound Editing,Q19020,competitive
+Q22917729,Academy Award for Best Special Effects,Q19020,competitive
+Q504298,Academy Award for Best Story,Q19020,competitive
+Q106291,Academy Award for Best Supporting Actor,Q19020,competitive
+Q106301,Academy Award for Best Supporting Actress,Q19020,competitive
+Q3886486,Academy Award for Best Title Writing,Q19020,competitive
+Q20052644,Academy Award for Best Unique and Artistic Picture,Q19020,competitive
+Q393686,Academy Award for Best Visual Effects,Q19020,competitive
+Q22117120,Academy Award for Best Writing,Q19020,competitive
+Q107258,"Academy Award for Best Writing, Adapted Screenplay",Q19020,competitive
+Q41417,"Academy Award for Best Writing, Original Screenplay",Q19020,competitive
+Q3298549,Academy Award for Unique and Artistic Production,Q19020,competitive
+Q727328,Academy Honorary Award,Q19020,honorary
+Q489705,Academy Juvenile Award,Q19020,honorary
+Q844273,Irving G. Thalberg Memorial Award,Q19020,honorary
+Q2032630,Special Achievement Academy Award,Q19020,honorary
+Q108281426,(no English label),Q732997,competitive
+Q400007,BAFTA Award for Best Actor in a Leading Role,Q732997,competitive
+Q548389,BAFTA Award for Best Actor in a Supporting Role,Q732997,competitive
+Q687123,BAFTA Award for Best Actress in a Leading Role,Q732997,competitive
+Q787123,BAFTA Award for Best Actress in a Supporting Role,Q732997,competitive
+Q739694,BAFTA Award for Best Adapted Screenplay,Q732997,competitive
+Q240201,BAFTA Award for Best Animated Film,Q732997,competitive
+Q2663714,BAFTA Award for Best British Film,Q732997,competitive
+Q787065,BAFTA Award for Best British Screenplay,Q732997,competitive
+Q84567890,BAFTA Award for Best Casting,Q732997,competitive
+Q133252175,BAFTA Award for Best Children's & Family Film,Q732997,competitive
+Q778870,BAFTA Award for Best Cinematography,Q732997,competitive
+Q787104,BAFTA Award for Best Costume Design,Q732997,competitive
+Q787131,BAFTA Award for Best Direction,Q732997,competitive
+Q511553,BAFTA Award for Best Documentary,Q732997,competitive
+Q787145,BAFTA Award for Best Editing,Q732997,competitive
+Q139184,BAFTA Award for Best Film,Q732997,competitive
+Q2925687,BAFTA Award for Best Film Not in the English Language,Q732997,competitive
+Q114267430,BAFTA Award for Best Foreign Actor,Q732997,competitive
+Q21162336,BAFTA Award for Best Foreign Actress,Q732997,competitive
+Q918617,BAFTA Award for Best Makeup and Hair,Q732997,competitive
+Q569979,BAFTA Award for Best Newcomer,Q732997,competitive
+Q787098,BAFTA Award for Best Original Music,Q732997,competitive
+Q41375,BAFTA Award for Best Original Screenplay,Q732997,competitive
+Q2925679,BAFTA Award for Best Original Song,Q732997,competitive
+Q508166,BAFTA Award for Best Production Design,Q732997,competitive
+Q787089,BAFTA Award for Best Screenplay,Q732997,competitive
+Q4834542,BAFTA Award for Best Short Animation,Q732997,competitive
+Q338757,BAFTA Award for Best Short Film,Q732997,competitive
+Q739633,BAFTA Award for Best Sound,Q732997,competitive
+Q787127,BAFTA Award for Best Special Visual Effects,Q732997,competitive
+Q4834543,BAFTA Award for Most Promising Newcomer to Leading Film Roles,Q732997,competitive
+Q787148,BAFTA Fellowship,Q732997,honorary
+Q4834546,BAFTA Outstanding British Contribution to Cinema Award,Q732997,honorary
+Q918660,BAFTA Rising Star Award,Q732997,honorary
+Q115325414,BAFTA's Children & Young People Award - Feature Film,Q732997,competitive
+Q2925683,British Academy Film Award for Best Specialist Film,Q732997,competitive
+Q17310605,United Nations Awards,Q732997,honorary
