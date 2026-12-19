@@ -1,13 +1,16 @@
-"""The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``.
+"""The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``, and
+``scripts/fame_sheets.py``.
 
 See README.md.
 """
 
 import argparse
+import sqlite3
 import sys
 from pathlib import Path
 
 from . import core, dump, films, parallel, store
+from . import fame_sheets as fame_sheets_
 from .stage1 import DumpMismatch, Progress, _resume_point, run
 
 # Measured on the first 2 million lines of the 7 December 2026 dump: the worker
@@ -186,6 +189,59 @@ def stage3(argv=None) -> int:
         f" {s.no_label:,} without a label dropped; {s.core_films:,} core films"
         f" ({s.core_films_without_cast:,} without a cast), {s.core_actors:,} core"
         f" actors ({s.honorary_actors:,} by an honorary award)",
+        flush=True,
+    )
+    return 0
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n:,} {word}" + ("" if n == 1 else "s")
+
+
+def fame_sheets(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Draw a seeded sample of core actors and core films, and write"
+        " marking sheets and their keys as CSV. The database is opened read-only."
+    )
+    parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
+    parser.add_argument(
+        "--out", type=Path, required=True, help="the directory for the four files"
+    )
+    parser.add_argument("--seed", type=int, default=fame_sheets_.SEED)
+    parser.add_argument("--actors", type=int, default=fame_sheets_.ACTORS)
+    parser.add_argument("--films", type=int, default=fame_sheets_.FILMS)
+    args = parser.parse_args(argv)
+
+    if not args.db.exists():
+        print(f"refused: {args.db} does not exist", file=sys.stderr)
+        return 2
+    conn = sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'core_actors'"
+        ).fetchone():
+            print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
+            return 2
+        try:
+            sample = fame_sheets_.draw(conn, args.seed, args.actors, args.films)
+        except fame_sheets_.TooFew as e:
+            print(f"refused: {e}", file=sys.stderr)
+            return 2
+        tables = fame_sheets_.tables(conn, sample)
+    finally:
+        conn.close()
+    try:
+        fame_sheets_.write(args.out, tables)
+    except FileExistsError as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    films_rows = tables["films-sheet.csv"][1:]
+    no_label = sum(1 for r in films_rows if r[1] == fame_sheets_.NO_LABEL)
+    no_year = sum(1 for r in films_rows if not r[2])
+    print(
+        f"{len(sample.actors):,} actors and {len(sample.films):,} films drawn with"
+        f" seed {args.seed}; {_plural(no_label, 'film')} without a label,"
+        f" {no_year:,} without a year",
         flush=True,
     )
     return 0
