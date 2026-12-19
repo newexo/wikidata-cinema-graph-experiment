@@ -115,6 +115,45 @@ there are 875 classes beneath film, 70 of them animated, 20 pornographic and
 are kept as films, and 1,020 animated, 1,698 pornographic and 1,469 listed are
 excluded.
 
+## Stage 3: the core
+
+Stage 3 reads the tables stages 1 and 2 wrote, and finds the core: the films
+and actors that the Academy Awards (Q19020), the BAFTA Film Awards (Q732997)
+and the Golden Globes (Q1011547) made known. It runs in under a minute and
+rebuilds its tables each time:
+
+- `core_categories`: the reviewed list of core award categories, with each
+  one's family and kind;
+- `credits`: the cast of each film, kept only where the person is a human with
+  a label, in statement order. A person listed twice in a cast has two rows;
+- `dropped_credits`: the other cast members, with the reason, "not human" or
+  "no label";
+- `core_films`: every film that won or was nominated in a core category,
+  marked by whether the statement is on the film, names it as "for work" on a
+  person, or both;
+- `core_actors`: the credited casts of core films, and the recipients of an
+  honorary core award who are credited in some film.
+
+The category list, `wikidata_cinema_graph/data/core_award_categories.csv`,
+holds each family's competitive film categories and the honorary awards that
+mark fame, such as the Academy Honorary Award, the Cecil B. DeMille Award and
+the BAFTA Fellowship. Television categories, ceremonies and the technical
+awards for engineers and inventors are left out. A competitive winner or
+nominee is a core actor only through the cast of a core film: directors,
+writers and composers credited in some film as themselves are not made core
+actors by their nominations. A listed category not linked to its family by
+"instance of", "part of" or "subclass of" is refused as a mistake.
+
+```bash
+python scripts/stage3.py --db ~/datasets/wikidata-graph/wikidata-graph.db
+```
+
+`--categories` gives another list in the same format. On the 2026-12-07 dump,
+121 categories (12 of them honorary) give 4,016 core films, 13 of them without
+a credited cast, and 27,245 core actors, 61 of them by an honorary award alone.
+Of 1,368,406 cast statements on films, 2,168 point to an item that is not a
+human and 2,305 to a human with no label, and are dropped.
+
 ## Development
 
 `make check` runs the formatting check, the linter and the tests, as CI does.

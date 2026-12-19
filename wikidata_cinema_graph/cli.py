@@ -1,4 +1,4 @@
-"""The stage commands, ``scripts/stage1.py`` and ``scripts/stage2.py``.
+"""The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``.
 
 See README.md.
 """
@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import dump, films, parallel, store
+from . import core, dump, films, parallel, store
 from .stage1 import DumpMismatch, Progress, _resume_point, run
 
 # Measured on the first 2 million lines of the 7 December 2026 dump: the worker
@@ -142,6 +142,50 @@ def stage2(argv=None) -> int:
         f" {s.pornographic_classes:,} pornographic, {s.listed_classes:,} listed);"
         f" {s.films:,} films kept, {s.animated:,} animated,"
         f" {s.pornographic:,} pornographic and {s.listed:,} listed excluded",
+        flush=True,
+    )
+    return 0
+
+
+def stage3(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Stage 3: find the core films and core actors, rebuilding"
+        " stage 3's tables in the SQLite file stages 1 and 2 wrote."
+    )
+    parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
+    parser.add_argument(
+        "--categories",
+        type=Path,
+        help="the reviewed list of core award categories; the packaged one by default",
+    )
+    args = parser.parse_args(argv)
+
+    # Connecting would create an empty file, so a wrong path must stop here.
+    if not args.db.exists():
+        print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
+        return 2
+    try:
+        conn = store.connect(args.db)
+    except store.OlderDatabase as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'films'"
+        ).fetchone():
+            print(
+                f"refused: {args.db} has no films; run stage 2 first", file=sys.stderr
+            )
+            return 2
+        s = core.build(conn, core.load_categories(args.categories))
+    finally:
+        conn.close()
+    print(
+        f"{s.categories:,} core categories ({s.honorary_categories:,} honorary);"
+        f" {s.credits:,} credits kept, {s.not_human:,} not human and"
+        f" {s.no_label:,} without a label dropped; {s.core_films:,} core films"
+        f" ({s.core_films_without_cast:,} without a cast), {s.core_actors:,} core"
+        f" actors ({s.honorary_actors:,} by an honorary award)",
         flush=True,
     )
     return 0
