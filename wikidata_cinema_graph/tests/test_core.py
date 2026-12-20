@@ -20,7 +20,7 @@ CATEGORIES = {
     "C4": ("Q732997", "competitive"),
 }
 
-FILMS = ["W1", "W2", "W3", "W4", "W6"]
+FILMS = ["W1", "W2", "W3", "W4", "W6", "W7"]  # W7 has no cast
 NOT_A_FILM = "W5"  # a work with a cast whose class is not beneath film
 
 HUMANS = {
@@ -52,6 +52,7 @@ STATEMENTS = [
     ("W3", "P166", "C3", None),  # outside the core
     ("W5", "P1411", "C1", None),  # a core category, but not a film
     ("W6", "P1411", "C4", None),  # a nomination in another family
+    ("W7", "P1411", "C1", None),  # a core nomination for a film with no cast
 ]
 
 
@@ -118,6 +119,11 @@ def test_core_films_come_from_statements_on_films_and_for_work(db):
         ("W2", 0, 1),
         ("W6", 1, 0),
     ]
+
+
+def test_a_film_with_no_credited_cast_is_not_a_core_film(db):
+    core.build(db, CATEGORIES)
+    assert "W7" not in [w for (w,) in db.execute("SELECT work FROM core_films")]
 
 
 def test_a_core_category_on_a_work_that_is_not_a_film_makes_no_core_film(db):
@@ -195,7 +201,7 @@ def test_build_reports_its_counts(db):
         not_human=1,
         no_label=1,
         core_films=3,
-        core_films_without_cast=0,
+        dropped_without_cast=1,
         core_actors=4,
         honorary_actors=1,
     )

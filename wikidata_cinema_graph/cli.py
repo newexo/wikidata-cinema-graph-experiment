@@ -190,8 +190,8 @@ def stage3(argv=None) -> int:
         f"{s.categories:,} core categories ({s.honorary_categories:,} honorary);"
         f" {s.credits:,} credits kept, {s.not_human:,} not human and"
         f" {s.no_label:,} without a label dropped; {s.core_films:,} core films"
-        f" ({s.core_films_without_cast:,} without a cast), {s.core_actors:,} core"
-        f" actors ({s.honorary_actors:,} by an honorary award)",
+        f" ({s.dropped_without_cast:,} more dropped without a cast),"
+        f" {s.core_actors:,} core actors ({s.honorary_actors:,} by an honorary award)",
         flush=True,
     )
     return 0

@@ -9,7 +9,9 @@ of" or "subclass of", and is either competitive or honorary.
   human with a label. The others are recorded in ``dropped_credits`` with the
   reason.
 - **Core films** are films that won or were nominated in a core category,
-  whether the statement is on the film or names it as "for work" on a person.
+  whether the statement is on the film or names it as "for work" on a person,
+  and that have a credited cast. A film with no cast cannot be part of any
+  path, so it is dropped and counted.
 - **Core actors** are the credited casts of core films, and the recipients of
   an honorary core award who are credited in some film. A competitive winner
   or nominee is a core actor only through the cast of a core film.
@@ -75,9 +77,9 @@ _DROPPED = """
     LEFT JOIN credits k ON k.work = c.work AND k.position = c.position
     WHERE k.work IS NULL"""
 
-_CORE_FILMS = """
-    INSERT INTO core_films
-    SELECT work, MAX(on_film), MAX(for_work) FROM (
+# Films named in a core category, by a statement on the film or as "for work".
+_NAMED = """
+    SELECT work, MAX(on_film) AS on_film, MAX(for_work) AS for_work FROM (
         SELECT a.subject AS work, 1 AS on_film, 0 AS for_work
         FROM award_statements a JOIN core_categories c ON c.category = a.award
         UNION ALL
@@ -85,6 +87,15 @@ _CORE_FILMS = """
         FROM award_statements a JOIN core_categories c ON c.category = a.award
     ) JOIN films USING (work)
     GROUP BY work"""
+
+_CORE_FILMS = f"""
+    INSERT INTO core_films
+    SELECT work, on_film, for_work FROM ({_NAMED})
+    WHERE work IN (SELECT work FROM credits)"""
+
+_DROPPED_WITHOUT_CAST = f"""
+    SELECT count(*) FROM ({_NAMED})
+    WHERE work NOT IN (SELECT work FROM credits)"""
 
 _CORE_ACTORS = """
     INSERT INTO core_actors
@@ -105,7 +116,7 @@ class Summary:
     not_human: int
     no_label: int
     core_films: int
-    core_films_without_cast: int
+    dropped_without_cast: int
     core_actors: int
     honorary_actors: int
 
@@ -174,11 +185,7 @@ def build(conn: sqlite3.Connection, categories: dict[str, tuple[str, str]]) -> S
             conn, "SELECT count(*) FROM dropped_credits WHERE reason = 'no label'"
         ),
         core_films=_count(conn, "SELECT count(*) FROM core_films"),
-        core_films_without_cast=_count(
-            conn,
-            "SELECT count(*) FROM core_films"
-            " WHERE work NOT IN (SELECT work FROM credits)",
-        ),
+        dropped_without_cast=_count(conn, _DROPPED_WITHOUT_CAST),
         core_actors=_count(conn, "SELECT count(*) FROM core_actors"),
         honorary_actors=_count(
             conn, "SELECT count(*) FROM core_actors WHERE via = 'honorary'"
