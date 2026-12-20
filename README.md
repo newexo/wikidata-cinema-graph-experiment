@@ -142,15 +142,18 @@ awards for engineers and inventors are left out. A competitive winner or
 nominee is a core actor only through the cast of a core film: directors,
 writers and composers credited in some film as themselves are not made core
 actors by their nominations. A listed category not linked to its family by
-"instance of", "part of" or "subclass of" is refused as a mistake.
+"instance of", "part of" or "subclass of" is refused as a mistake. A film
+with no credited cast cannot be part of any path, so it is left out of the
+core and counted.
 
 ```bash
 python scripts/stage3.py --db ~/datasets/wikidata-graph/wikidata-graph.db
 ```
 
 `--categories` gives another list in the same format. On the 2026-12-07 dump,
-121 categories (12 of them honorary) give 4,016 core films, 13 of them without
-a credited cast, and 27,245 core actors, 61 of them by an honorary award alone.
+121 categories (12 of them honorary) give 4,003 core films, after 13 without a
+credited cast are dropped, and 27,245 core actors, 61 of them by an honorary
+award alone.
 Of 1,368,406 cast statements on films, 2,168 point to an item that is not a
 human and 2,305 to a human with no label, and are dropped.
 
@@ -180,6 +183,10 @@ python scripts/fame_sheets.py --db ~/datasets/wikidata-graph/wikidata-graph.db -
 
 `--seed`, `--actors` and `--films` default to 20261219, 200 and 100, the values
 the sheets of 2026-12-19 were drawn with from the core of the 2026-12-07 dump.
+That core still had the 13 films without a cast, which version 0.3.4 dropped.
+The actors sheet is drawn the same from either core, but the films sheet is
+not: to draw the films sheet of 2026-12-19 again, rebuild stage 3 with version
+0.3.3 or earlier.
 
 ## Familiarity of local models
 
