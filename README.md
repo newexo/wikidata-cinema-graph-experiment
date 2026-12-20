@@ -157,6 +157,54 @@ award alone.
 Of 1,368,406 cast statements on films, 2,168 point to an item that is not a
 human and 2,305 to a human with no label, and are dropped.
 
+## Stage 4: measurements
+
+`scripts/stage4.py` measures the credit graph and its core, and prints the
+measurements. It only reads the SQLite file stage 3 wrote, and stores nothing.
+
+- **Sizes:** films with a credited cast, actors and credits in the full graph,
+  and the core's films and actors. A person credited twice in one film counts
+  once.
+- **Puzzle counts:** one-move and two-move puzzles, and the two-move puzzles
+  that only one middle actor or film connects. They are counted exactly for
+  three cases: core actors moving only through core films, core actors moving
+  through any film, and core films moving through any actor. A pair already
+  one move apart is not a two-move puzzle.
+- **Dominance of prolific actors:** the share of paths between core actors
+  that the top 10, 100 and 1,000 middle actors carry, and the actors who share
+  a film with the most core actors.
+- **PageRank:** for the full graph, the graph of core films and their casts,
+  and the full graph weighted by billing. Each film's edges are weighted by
+  art-graph's normalized exponential decay over its cast, in statement order.
+  PageRank is computed on the largest connected component, with damping 0.85,
+  iterating until the total change is below 10⁻¹², and the command stops
+  rather than print scores that have not converged. networkx's default
+  tolerance is the number of nodes times 10⁻⁶, which on the full graph stops
+  after one iteration.
+- **Agreement with a marker's marks,** as AUC, when the marks and the key of a
+  fame marking sheet are given. An item outside the largest component scores
+  zero.
+
+```bash
+python scripts/stage4.py --db ~/datasets/wikidata-graph/wikidata-graph.db \
+    --actors-marks actors-marks.csv --actors-key sheets/actors-key.csv \
+    --films-marks films-marks.csv --films-key sheets/films-key.csv
+```
+
+The marks are optional, but each sheet's marks and key go together. The last
+column of a marks file is `y` for an item the marker recognised. On the
+2026-12-07 dump it takes about 40 seconds:
+
+| Endpoints | Moves through | One move | Two moves | Single solution |
+| --- | --- | ---: | ---: | ---: |
+| Core actors | Core films only | 760,350 | 29,328,621 | 18,794,389 (64%) |
+| Core actors | Any film | 2,003,123 | 98,404,950 | 39,050,803 (40%) |
+| Core films | Any actor | 152,315 | 4,159,743 | 865,873 (21%) |
+
+The full graph has 205,700 films with a credited cast, 208,896 actors and
+1,363,602 credits. Its largest component holds 95.6% of its 414,596 nodes, and
+PageRank converges in about 160 iterations.
+
 ## Fame marking sheets
 
 A measure of fame for reducing the core is still to be chosen. One way to test
