@@ -79,6 +79,8 @@ deadcode-baseline:
 	    echo "no dead code found; no baseline needed"; \
 	fi
 
+ART_GRAPH_TAG := $(shell sed -n 's/^art-graph = .*tag = "\(.*\)".*/\1/p' pyproject.toml)
+
 # Build a wheel, install it into a throwaway virtualenv and run the shipped
 # tests against the INSTALLED package. The recipe changes directory first
 # because from the repository root `import $(PACKAGE)` resolves to the source
@@ -91,6 +93,9 @@ test-wheel:
 	@# example tests that mock a vendor symbol), install them here instead,
 	@# naming your catch-all extra in place of [all]:
 	@#   ./.wheeltest/bin/pip install --quiet "$$(ls dist/*.whl)[all]" pytest
+	@# art-graph is a git dependency, not on PyPI, so pip cannot resolve it
+	@# from the wheel's metadata. Install it first, at the tag pyproject.toml pins.
+	./.wheeltest/bin/pip install --quiet "art-graph @ git+https://github.com/newexo/artist-graph.git@$(ART_GRAPH_TAG)"
 	./.wheeltest/bin/pip install --quiet dist/*.whl pytest
 	cd "$$(mktemp -d)" && $(CURDIR)/.wheeltest/bin/python -m pytest --pyargs $(PACKAGE).tests -q
 	rm -rf .wheeltest
