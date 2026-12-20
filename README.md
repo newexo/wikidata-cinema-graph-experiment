@@ -181,6 +181,40 @@ python scripts/fame_sheets.py --db ~/datasets/wikidata-graph/wikidata-graph.db -
 `--seed`, `--actors` and `--films` default to 20261219, 200 and 100, the values
 the sheets of 2026-12-19 were drawn with from the core of the 2026-12-07 dump.
 
+## Familiarity of local models
+
+`scripts/familiarity.py` asks local models, through an Ollama server, whether
+they recognise the items of the fame marking sheets, to compare a model's
+familiarity with a person's. Each item is asked about on its own:
+
+- "Do you recognise *name* as an actor? Answer only yes or no." For a film:
+  "Do you recognise the film *title (year)*? Answer only yes or no."
+- After a yes, the model is asked to name one film the actor appeared in, or one
+  actor in the film, and the answer is checked against the core's `credits`,
+  loosely: after lower-casing and dropping punctuation and a leading article.
+
+The sheets' items are joined by decoys, made-up actors and films that match no
+label in the database, so that a model's yes can be compared with its yes to
+something that does not exist. A decoy actor joins a first name and a surname
+of different two-word core actors; a decoy film joins the first word of one
+two-word core title to the second word of another, with a year from the sheet.
+The decoys are drawn with a seeded generator, so the same database, sheets and
+seed always give the same items. Each model is asked with temperature 0 and a
+fixed seed, and its answers are appended to a CSV named after it, so a stopped
+run resumes where it left off.
+
+```bash
+python scripts/familiarity.py --db ~/datasets/wikidata-graph/wikidata-graph.db \
+    --sheets sheets/ --out results/ --model llama3.1 --model gemma2
+python scripts/familiarity_summary.py --results results/ \
+    --actors-marks actors-marks.csv --films-marks films-marks.csv
+```
+
+The summary gives, for each model and kind, the share of yes answers to real
+items and to decoys, the share verified, Cohen's kappa between the model and the
+marker, and the share verified among the items the marker did and did not
+recognise. The database is opened read-only.
+
 ## Development
 
 `make check` runs the formatting check, the linter and the tests, as CI does.
