@@ -1,6 +1,6 @@
 """The stage commands, ``scripts/stage1.py`` to ``scripts/stage3.py``, and the
-GEN-373 commands, ``scripts/fame_sheets.py``, ``scripts/familiarity.py`` and
-``scripts/familiarity_summary.py``.
+GEN-373 commands, ``scripts/fame_sheets.py``, ``scripts/familiarity.py``,
+``scripts/evidence.py`` and ``scripts/familiarity_summary.py``.
 
 See README.md.
 """
@@ -250,11 +250,8 @@ def fame_sheets(argv=None) -> int:
     return 0
 
 
-def familiarity(argv=None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Ask local Ollama models whether they recognise the fame sheets'"
-        " items and their decoys, writing a CSV of answers per model."
-    )
+def _asking(argv, description: str, run, num_predict: int) -> int:
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--db", type=Path, required=True, help="the SQLite file")
     parser.add_argument(
         "--sheets", type=Path, required=True, help="the directory of the sheets"
@@ -296,11 +293,33 @@ def familiarity(argv=None) -> int:
             w.writerows([(i.kind, i.number, i.qid, i.text, i.year) for i in items])
         for model in args.model:
             path = args.out / f"{model.replace(':', '_')}.csv"
-            familiarity_.run(conn, familiarity_.ollama(model), items, path)
+            ask = familiarity_.ollama(model, num_predict=num_predict)
+            run(conn, ask, items, path)
             print(f"{model}: {len(items):,} items answered in {path}", flush=True)
     finally:
         conn.close()
     return 0
+
+
+def familiarity(argv=None) -> int:
+    return _asking(
+        argv,
+        "Ask local Ollama models whether they recognise the fame sheets' items and"
+        " their decoys, writing a CSV of answers per model.",
+        familiarity_.run,
+        familiarity_.TOKENS,
+    )
+
+
+def evidence(argv=None) -> int:
+    return _asking(
+        argv,
+        "Ask local Ollama models to name up to three films of each actor and actors"
+        " of each film on the fame sheets, or say unknown, and check the names"
+        " against the core's credits.",
+        familiarity_.run_evidence,
+        familiarity_.EVIDENCE_TOKENS,
+    )
 
 
 def _marks(path: Path, kind: str) -> dict[tuple[str, str], int]:
@@ -333,6 +352,14 @@ def familiarity_summary(argv=None) -> int:
             continue
         with open(path, newline="", encoding="utf-8") as f:
             rows = list(csv.DictReader(f))
+        if rows and "named" in rows[0]:
+            for e in familiarity_.summarise_evidence(rows, marks):
+                print(
+                    f"{path.stem:34} {e.kind:5} {e.items:4} named {e.named:4.0%}"
+                    f" decoys named {e.decoy_named:4.0%} verified {e.verified:4.0%}"
+                    f" graded {e.graded:4.2f} auc {e.auc:4.2f}"
+                )
+            continue
         for s in familiarity_.summarise(rows, marks):
             print(
                 f"{path.stem:34} {s.kind:5} {s.items:4} {s.yes:5.0%} {s.decoy_yes:6.0%}"

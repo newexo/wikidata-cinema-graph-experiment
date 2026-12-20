@@ -19,7 +19,9 @@ from pathlib import Path
 SEED = 20261219
 DECOYS = 50
 URL = "http://localhost:11434/api/chat"
-OPTIONS = {"temperature": 0, "seed": 0, "num_predict": 40}
+TOKENS = 40
+EVIDENCE_TOKENS = 80
+EVIDENCE_COLUMNS = ["kind", "number", "qid", "shown", "answer", "named", "verified"]
 COLUMNS = ["kind", "number", "qid", "shown", "answer", "yes", "followup", "verified"]
 
 HONORIFICS = {
@@ -228,15 +230,16 @@ def run(conn: sqlite3.Connection, ask, all_items: list[Item], path: Path) -> Non
             f.flush()
 
 
-def ollama(model: str, url: str = URL):
+def ollama(model: str, url: str = URL, num_predict: int = TOKENS):
     """An ask function for one model of the local Ollama server."""
+    options = {"temperature": 0, "seed": 0, "num_predict": num_predict}
 
     def ask(prompt: str) -> str:
         body = json.dumps(
             {
                 "model": model,
                 "stream": False,
-                "options": OPTIONS,
+                "options": options,
                 "messages": [{"role": "user", "content": prompt}],
             }
         ).encode()
@@ -245,6 +248,60 @@ def ollama(model: str, url: str = URL):
             return json.load(r)["message"]["content"].strip()
 
     return ask
+
+
+def evidence_prompt(item: Item) -> str:
+    """Evidence question A: up to three films or actors, or unknown."""
+    if item.kind == "actor":
+        return (
+            f"Name up to three films in which the actor {item.shown} appeared. Answer"
+            " with the film titles only, one per line. If you don't know this actor,"
+            " answer only: unknown"
+        )
+    return (
+        f"Name up to three actors who appeared in the film {item.shown}. Answer with"
+        " the actors' names only, one per line. If you don't know this film, answer"
+        " only: unknown"
+    )
+
+
+def named(answer: str) -> list[str]:
+    """Up to three names from an answer, without list markers, years or unknown."""
+    out = []
+    for line in answer.splitlines():
+        line = re.sub(r"^\s*(\d+[.)]|[-*•])\s*", "", line).strip(" *\"'.")
+        line = re.sub(r"\s*\(\d{4}\)\s*$", "", line)
+        if line and not line.lower().startswith("unknown"):
+            out.append(line)
+    return out[:3]
+
+
+def run_evidence(
+    conn: sqlite3.Connection, ask, all_items: list[Item], path: Path
+) -> None:
+    """Ask question A about each item not already in ``path``, a row per item."""
+    path = Path(path)
+    done = set()
+    if path.exists():
+        with open(path, newline="", encoding="utf-8") as f:
+            done = {(r["kind"], r["number"]) for r in csv.DictReader(f)}
+    new = not path.exists()
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        if new:
+            w.writerow(EVIDENCE_COLUMNS)
+        for item in all_items:
+            if (item.kind, item.number) in done:
+                continue
+            answer = ask(evidence_prompt(item))
+            names = named(answer)
+            credited = _credited(conn, item) if item.qid else []
+            verified = sum(matches(n, credited) for n in names) if item.qid else 0
+            w.writerow(
+                [item.kind, item.number, item.qid, item.shown, answer,
+                 len(names), verified]
+            )  # fmt: skip
+            f.flush()
 
 
 def kappa(a: list[int], b: list[int]) -> float:
@@ -299,6 +356,53 @@ def summarise(rows: list[dict], marks: dict[tuple[str, str], int]) -> list[Summa
                 yes_if_unmarked=_share([a for a, b in zip(y, h) if not b]),
                 verified_if_marked=_share([a for a, b in zip(v, h) if b]),
                 verified_if_unmarked=_share([a for a, b in zip(v, h) if not b]),
+            )
+        )
+    return out
+
+
+def auc(scores: list[float], labels: list[int]) -> float:
+    """The chance that a labelled item scores above an unlabelled one, ties half."""
+    pos = [s for s, x in zip(scores, labels) if x]
+    neg = [s for s, x in zip(scores, labels) if not x]
+    if not pos or not neg:
+        return float("nan")
+    wins = sum((p > n) + 0.5 * (p == n) for p in pos for n in neg)
+    return wins / (len(pos) * len(neg))
+
+
+@dataclass(frozen=True)
+class EvidenceSummary:
+    kind: str
+    items: int
+    named: float
+    decoy_named: float
+    verified: float
+    graded: float
+    auc: float
+
+
+def summarise_evidence(
+    rows: list[dict], marks: dict[tuple[str, str], int]
+) -> list[EvidenceSummary]:
+    """Compare one model's evidence rows with a marker's marks, by kind."""
+    out = []
+    for kind in ("actor", "film"):
+        real = [r for r in rows if r["kind"] == kind and r["number"][0] != "d"]
+        fake = [r for r in rows if r["kind"] == kind and r["number"][0] == "d"]
+        if not real:
+            continue
+        g = [int(r["verified"]) for r in real]
+        h = [marks[(kind, r["number"])] for r in real]
+        out.append(
+            EvidenceSummary(
+                kind=kind,
+                items=len(real),
+                named=_share([int(int(r["named"]) > 0) for r in real]),
+                decoy_named=_share([int(int(r["named"]) > 0) for r in fake]),
+                verified=_share([int(x > 0) for x in g]),
+                graded=sum(g) / len(g),
+                auc=auc(g, h),
             )
         )
     return out

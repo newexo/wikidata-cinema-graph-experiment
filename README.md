@@ -210,10 +210,21 @@ python scripts/familiarity_summary.py --results results/ \
     --actors-marks actors-marks.csv --films-marks films-marks.csv
 ```
 
+`scripts/evidence.py` asks for evidence instead of a yes or no: "Name up to
+three films in which the actor *name* appeared", or "Name up to three actors
+who appeared in the film *title (year)*", each with "If you don't know this
+actor (film), answer only: unknown". Up to three names are read from the answer,
+one per line, and each is checked against the credits. It takes the same
+arguments as `familiarity.py`, writes a CSV per model with `named` and
+`verified` counts, and allows longer answers.
+
 The summary gives, for each model and kind, the share of yes answers to real
 items and to decoys, the share verified, Cohen's kappa between the model and the
 marker, and the share verified among the items the marker did and did not
-recognise. The database is opened read-only.
+recognise. For evidence files it gives the share of items with a name given,
+for real items and decoys, the share and mean number verified, and the AUC: the
+chance that an item the marker recognised has more verified names than one they
+didn't. The database is opened read-only.
 
 ## Development
 
