@@ -261,7 +261,9 @@ def test_the_command_asks_each_model_in_turn(tmp_path, monkeypatch, capsys):
     conn.close()
     asked = []
     monkeypatch.setattr(
-        familiarity, "ollama", lambda model: lambda p: asked.append(model) or "No."
+        familiarity,
+        "ollama",
+        lambda model, num_predict: lambda p: asked.append(model) or "No.",
     )
     out = tmp_path / "out"
     argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
@@ -296,3 +298,126 @@ def test_the_summary_command_prints_a_row_per_model_and_kind(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "m1" in out and "film" in out
     assert "0 of 0 actors and 1 of 2 films marked y" in out
+
+
+def test_the_evidence_prompt_allows_unknown():
+    actor = familiarity.Item("actor", "1", "A1", "Anna Berg", "")
+    assert familiarity.evidence_prompt(actor) == (
+        "Name up to three films in which the actor Anna Berg appeared. Answer"
+        " with the film titles only, one per line. If you don't know this actor,"
+        " answer only: unknown"
+    )
+    film = familiarity.Item("film", "1", "F1", "Silent River", "1950")
+    assert familiarity.evidence_prompt(film).startswith(
+        "Name up to three actors who appeared in the film Silent River (1950)."
+    )
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("unknown", []),
+        ("Unknown.", []),
+        (
+            "1. Silent River (1950)\n2. Night Train\n3. Golden Road\n4. Blue",
+            ["Silent River", "Night Train", "Golden Road"],
+        ),
+        ("- **Silent River**\n* Night Train", ["Silent River", "Night Train"]),
+        ('"Night Train".', ["Night Train"]),
+    ],
+)
+def test_named_reads_up_to_three_names(answer, expected):
+    assert familiarity.named(answer) == expected
+
+
+def test_evidence_counts_the_names_found_in_the_credits(db, sheets, tmp_path):
+    items = familiarity.items(db, sheets, count=1)
+    ask = fake(
+        {
+            "actor Anna Berg": "Night Train\nSilent River\nGolden Road",
+            "actor Hal Ives": "unknown",
+            "film Silent River (1950)": "1. Anna Berg\n2. Erik Falk",
+        }
+    )
+    out = tmp_path / "evidence.csv"
+    familiarity.run_evidence(db, ask, items, out)
+    rows = {(r["kind"], r["number"]): r for r in csv.DictReader(open(out))}
+    assert list(rows[("actor", "1")].values())[-2:] == ["3", "2"]
+    assert list(rows[("actor", "2")].values())[-2:] == ["0", "0"]
+    assert list(rows[("film", "1")].values())[-2:] == ["2", "1"]
+
+
+def test_evidence_for_a_decoy_is_never_verified(db, sheets, tmp_path):
+    items = familiarity.items(db, sheets, count=1)
+    decoy = next(i for i in items if i.number == "d1" and i.kind == "film")
+    out = tmp_path / "evidence.csv"
+    familiarity.run_evidence(db, fake({"Name": "Anna Berg"}), [decoy], out)
+    (row,) = csv.DictReader(open(out))
+    assert (row["named"], row["verified"]) == ("1", "0")
+
+
+def test_an_evidence_run_resumes_without_asking_again(db, sheets, tmp_path):
+    items = familiarity.items(db, sheets, count=1)
+    out = tmp_path / "evidence.csv"
+    familiarity.run_evidence(db, fake({}), items[:2], out)
+    ask = fake({})
+    familiarity.run_evidence(db, ask, items, out)
+    assert len(ask.asked) == len(items) - 2
+
+
+def test_auc():
+    assert familiarity.auc([3, 2, 1, 0], [1, 1, 0, 0]) == 1
+    assert familiarity.auc([0, 1, 2, 3], [1, 1, 0, 0]) == 0
+    assert familiarity.auc([1, 1, 1, 1], [1, 0, 1, 0]) == 0.5
+
+
+def test_summarise_evidence_compares_a_model_with_the_marks():
+    rows = [
+        {"kind": "film", "number": "1", "named": "3", "verified": "2"},
+        {"kind": "film", "number": "2", "named": "1", "verified": "0"},
+        {"kind": "film", "number": "d1", "named": "2", "verified": "0"},
+        {"kind": "film", "number": "d2", "named": "0", "verified": "0"},
+    ]
+    (s,) = familiarity.summarise_evidence(rows, {("film", "1"): 1, ("film", "2"): 0})
+    assert (s.kind, s.items, s.named, s.decoy_named) == ("film", 2, 1.0, 0.5)
+    assert (s.verified, s.graded, s.auc) == (0.5, 1.0, 1.0)
+
+
+def test_the_evidence_command_asks_each_model(tmp_path, monkeypatch, capsys):
+    db = stage3_db(tmp_path)
+    sheets = tmp_path / "sheets"
+    sheets.mkdir()
+    conn = store.connect(db)
+    s = fame_sheets.Sample(actors=["A1"], films=["F1"])
+    fame_sheets.write(sheets, fame_sheets.tables(conn, s))
+    conn.close()
+    seen = []
+    monkeypatch.setattr(
+        familiarity,
+        "ollama",
+        lambda model, num_predict=40: lambda p: seen.append(num_predict) or "unknown",
+    )
+    out = tmp_path / "out"
+    argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
+    argv += ["--decoys", "1", "--model", "m1"]
+    assert cli.evidence(argv) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["items.csv", "m1.csv"]
+    assert seen == [familiarity.EVIDENCE_TOKENS] * 4
+
+
+def test_the_summary_command_reads_evidence_files(tmp_path, capsys):
+    results = tmp_path / "results"
+    results.mkdir()
+    (results / "m1.csv").write_text(
+        "kind,number,qid,shown,answer,named,verified\n"
+        "film,1,F1,Silent River (1950),Anna Berg,1,1\n"
+        "film,2,F3,Night Train,unknown,0,0\n"
+    )
+    marks = tmp_path / "films-marks.csv"
+    marks.write_text("number,title,year,recognise as a film (y/n)\n1,a,,y\n2,b,,\n")
+    actors = tmp_path / "actors-marks.csv"
+    actors.write_text("number,name,recognise as an actor (y/n)\n")
+    argv = ["--results", str(results), "--actors-marks", str(actors)]
+    assert cli.familiarity_summary([*argv, "--films-marks", str(marks)]) == 0
+    out = capsys.readouterr().out
+    assert "auc" in out and "1.00" in out
