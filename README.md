@@ -157,6 +157,32 @@ award alone.
 Of 1,368,406 cast statements on films, 2,168 point to an item that is not a
 human and 2,305 to a human with no label, and are dropped.
 
+### The reduced core
+
+Stage 3 then reduces the core to English-language films and their top-billed
+actors, leaving the core's own tables as they are:
+
+- `reduced_films`: the core films whose original languages (P364) include
+  English (Q1860);
+- `reduction_dropped_films`: the other core films, with the reason, "not
+  English" or "no language";
+- `reduced_credits`: the first `--top-billed` credits of each reduced film,
+  default 5, with each one's billing rank. Credits with a numeric cast ordinal
+  (P1545) rank first, in ordinal order, and the rest follow in statement order;
+- `reduction_dropped_credits`: the reduced films' other credits, with their
+  rank and the reason, such as "beyond top 5";
+- `reduced_actors`: the people in `reduced_credits`. A core actor by an
+  honorary award alone is kept only if they are top-billed in a reduced film.
+
+Wikidata does not promise that statement order is billing order. Against IMDb
+billing, on a sample of 37 English-language core films, a film's first five
+credits held 91% of its three top-billed actors, and its first three held 80%.
+
+On the 2026-12-07 dump, 3,433 of the 4,003 core films are English-language;
+553 are dropped as not English and 17 for stating no language. With the top 5
+billed, 16,112 of their 56,684 credits are kept, giving 6,225 actors; with the
+top 3, 9,893 credits and 3,945 actors.
+
 ## Stage 4: measurements
 
 `scripts/stage4.py` measures the credit graph and its core, and prints the
