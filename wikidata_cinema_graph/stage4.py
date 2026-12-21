@@ -37,11 +37,30 @@ class Graph:
     core_actors: np.ndarray
 
 
-def load(conn: sqlite3.Connection) -> Graph:
+_TABLES = {
+    # credits in billing order, core films, core actors
+    False: (
+        "SELECT work, person FROM credits ORDER BY work, position",
+        "SELECT work FROM core_films",
+        "SELECT person FROM core_actors",
+    ),
+    True: (
+        "SELECT work, person FROM reduced_credits ORDER BY work, rank",
+        "SELECT work FROM reduced_films",
+        "SELECT person FROM reduced_actors",
+    ),
+}
+
+
+def load(conn: sqlite3.Connection, *, reduced: bool = False) -> Graph:
+    """The credit graph and its core, or with reduced, the reduced core alone.
+
+    The reduced core's graph is its top-billed credits, in billing rank order,
+    and the whole of it is the core.
+    """
+    credits, core_films_sql, core_actors_sql = _TABLES[reduced]
     ordered: dict[str, dict[str, None]] = {}
-    for work, person in conn.execute(
-        "SELECT work, person FROM credits ORDER BY work, position"
-    ):
+    for work, person in conn.execute(credits):
         ordered.setdefault(work, {}).setdefault(person, None)
     cast = {work: list(people) for work, people in ordered.items()}
     films = sorted(cast)
@@ -53,12 +72,8 @@ def load(conn: sqlite3.Connection) -> Graph:
     incidence = sp.csr_matrix(
         (np.ones(len(rows), np.int64), (rows, cols)), shape=(len(people), len(films))
     )
-    core_films = sorted(
-        fi[w] for (w,) in conn.execute("SELECT work FROM core_films") if w in fi
-    )
-    core_actors = sorted(
-        pi[p] for (p,) in conn.execute("SELECT person FROM core_actors") if p in pi
-    )
+    core_films = sorted(fi[w] for (w,) in conn.execute(core_films_sql) if w in fi)
+    core_actors = sorted(pi[p] for (p,) in conn.execute(core_actors_sql) if p in pi)
     return Graph(
         films,
         people,

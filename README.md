@@ -231,6 +231,21 @@ The full graph has 205,700 films with a credited cast, 208,896 actors and
 1,363,602 credits. Its largest component holds 95.6% of its 414,596 nodes, and
 PageRank converges in about 160 iterations.
 
+With `--reduced`, the command measures the reduced core that stage 3 writes
+(see "The reduced core") in place of the full graph and its core: the films,
+credits and actors of `reduced_films`, `reduced_credits` and `reduced_actors`,
+each film's cast in billing rank. Every film and actor of the reduced graph is
+in its core. PageRank is computed unweighted and weighted by billing. It refuses
+a database without the reduced core. On the 2026-12-07 dump, the reduced graph
+has 3,433 films, 6,225 actors and 16,112 credits, with 30,316 one-move and
+479,036 two-move actor puzzles, 403,571 (84%) of them with a single solution.
+Its largest component holds 92.1% of its 9,658 nodes, and PageRank converges in
+167 iterations.
+
+```bash
+python scripts/stage4.py --db ~/datasets/wikidata-graph/wikidata-graph.db --reduced
+```
+
 ## Fame marking sheets
 
 A measure of fame for reducing the core is still to be chosen. One way to test
