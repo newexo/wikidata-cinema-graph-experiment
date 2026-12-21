@@ -244,6 +244,12 @@ def stage4(argv=None) -> int:
         parser.add_argument(
             f"--{kind}-key", type=Path, help=f"the {kind} sheet's key, number to qid"
         )
+    parser.add_argument(
+        "--reduced",
+        action="store_true",
+        help="measure the reduced core alone: its top-billed credits in English-"
+        "language core films",
+    )
     args = parser.parse_args(argv)
     marked = {}
     for kind, label in (("actors", "actor"), ("films", "film")):
@@ -263,18 +269,38 @@ def stage4(argv=None) -> int:
         ).fetchone():
             print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
             return 2
-        g = stage4_.load(conn)
+        if (
+            args.reduced
+            and not conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+                " AND name = 'reduced_films'"
+            ).fetchone()
+        ):
+            print(
+                f"refused: {args.db} has no reduced core; run stage 3 from 0.3.6",
+                file=sys.stderr,
+            )
+            return 2
+        g = stage4_.load(conn, reduced=args.reduced)
         names = dict(conn.execute("SELECT qid, label FROM names"))
     finally:
         conn.close()
 
     s = stage4_.sizes(g)
+    graph, core_name = (
+        ("reduced graph", "reduced core")
+        if args.reduced
+        else (
+            "full graph",
+            "core",
+        )
+    )
     print(
-        f"full graph: {s.films:,} films with a credited cast, {s.actors:,} actors,"
+        f"{graph}: {s.films:,} films with a credited cast, {s.actors:,} actors,"
         f" {s.credits:,} credits",
         flush=True,
     )
-    print(f"core: {s.core_films:,} films, {s.core_actors:,} actors", flush=True)
+    print(f"{core_name}: {s.core_films:,} films, {s.core_actors:,} actors", flush=True)
     print(
         _puzzle_line("actor puzzles inside the core", stage4_.actor_puzzles_in_core(g))
     )
@@ -292,11 +318,15 @@ def stage4(argv=None) -> int:
         flush=True,
     )
     core_films = {g.films[i] for i in g.core_films}
-    variants = (
-        ("full", g.cast, False),
-        ("core", {w: ps for w, ps in g.cast.items() if w in core_films}, False),
-        ("billing", g.cast, True),
-    )
+    if args.reduced:
+        # Every film in the reduced graph is a core film.
+        variants = (("reduced", g.cast, False), ("billing", g.cast, True))
+    else:
+        variants = (
+            ("full", g.cast, False),
+            ("core", {w: ps for w, ps in g.cast.items() if w in core_films}, False),
+            ("billing", g.cast, True),
+        )
     for variant, cast, weighted in variants:
         pr = stage4_.pagerank(cast, weighted=weighted)
         print(

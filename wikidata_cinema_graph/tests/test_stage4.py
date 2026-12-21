@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from .. import cli, core, stage4, store
+from .. import cli, core, reduction, stage4, store
 from .test_core import CATEGORIES, fill
 
 D = stage4.DAMPING
@@ -51,6 +51,24 @@ def test_load_keeps_each_person_once_per_film_in_billing_order():
     g = stage4.load(conn)
     assert g.cast == {"F1": ["A", "B"]}
     assert g.incidence.nnz == 2
+
+
+def test_load_can_read_the_reduced_core_in_billing_rank_order():
+    conn = database(SQUARE, ["F1", "F2", "F3"])
+    for table, columns in reduction.TABLES.items():
+        conn.execute(f"CREATE TABLE {table} ({columns})")
+    # F1 ranks B ahead of A, against statement order; F4 was dropped.
+    conn.executemany(
+        "INSERT INTO reduced_credits VALUES (?, ?, ?, ?)",
+        [("F1", 0, "A", 2), ("F1", 1, "B", 1), ("F2", 0, "B", 1)],
+    )
+    conn.executemany("INSERT INTO reduced_films VALUES (?)", [("F1",), ("F2",)])
+    conn.executemany("INSERT INTO reduced_actors VALUES (?)", [("A",), ("B",)])
+    g = stage4.load(conn, reduced=True)
+    assert g.cast == {"F1": ["B", "A"], "F2": ["B"]}
+    assert stage4.sizes(g) == stage4.Sizes(
+        films=2, actors=2, credits=3, core_films=2, core_actors=2
+    )
 
 
 def test_sizes_count_the_full_graph_and_the_core(square):
@@ -158,6 +176,32 @@ def test_the_command_prints_the_measurements(tmp_path, capsys):
     )
     assert "AUC actors full:" in out
     assert "AUC films" not in out
+
+
+def test_the_command_can_measure_the_reduced_core(tmp_path, capsys):
+    path = tmp_path / "w.db"
+    conn = store.connect(path)
+    fill(conn)
+    conn.execute("INSERT INTO work_languages VALUES ('W1', 0, ?)", (reduction.ENGLISH,))
+    conn.commit()
+    core.build(conn, CATEGORIES)
+    reduction.build(conn)
+    conn.close()
+    assert cli.stage4(["--db", str(path), "--reduced"]) == 0
+    out = capsys.readouterr().out
+    assert "reduced core: 1 films, 1 actors" in out
+    assert "PageRank reduced:" in out and "PageRank billing:" in out
+    assert "PageRank full:" not in out
+
+
+def test_the_command_refuses_a_database_without_the_reduced_core(tmp_path, capsys):
+    path = tmp_path / "w.db"
+    conn = store.connect(path)
+    fill(conn)
+    core.build(conn, CATEGORIES)
+    conn.close()
+    assert cli.stage4(["--db", str(path), "--reduced"]) == 2
+    assert "no reduced core" in capsys.readouterr().err
 
 
 def test_the_command_refuses_a_missing_database(tmp_path, capsys):
