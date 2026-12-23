@@ -246,6 +246,35 @@ Its largest component holds 92.1% of its 9,658 nodes, and PageRank converges in
 python scripts/stage4.py --db ~/datasets/wikidata-graph/wikidata-graph.db --reduced
 ```
 
+## The core as an artist-graph graph
+
+`wikidata_cinema_graph.core_graph.core_graph(conn)` builds the reduced core as
+an [artist-graph](https://github.com/newexo/artist-graph) professional graph, a
+networkx graph of films and actors, so the core works with the same code as a
+graph built from TMDb. With `reduced=False` it builds the full core instead:
+the core films with every credited actor.
+
+- Films are artist-graph `WorkNode`s and actors are `PersonNode`s, keyed by QID.
+  Every node has a `name`, its label or `None`, and every film has a `year`, the
+  earliest year of its publication dates or `None`.
+- Every edge has the job `cast member` (Wikidata's P161) and an `order`: the
+  billing rank in the reduced core, and the first statement position in the
+  full core. artist-graph's `weight_by_edge_order` reads it to weight the edges
+  by billing.
+
+`scripts/core_graph.py` saves the graph as an artist-graph graph file, JSON
+Lines that artist-graph's `graph_io.load` reads back, from version 0.5.0. The
+database is opened read-only, and an existing file is never overwritten.
+
+```bash
+python scripts/core_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/reduced-core.jsonl
+python scripts/core_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/core.jsonl --full
+```
+
+On the 2026-12-07 dump, the reduced core's graph has 3,433 films, 6,225 actors
+and 16,112 edges, and the full core's has 4,003 films, 27,184 actors and 64,231
+edges. Each builds in a few seconds.
+
 ## Fame marking sheets
 
 A measure of fame for reducing the core is still to be chosen. One way to test
