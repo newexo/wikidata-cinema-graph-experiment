@@ -16,6 +16,7 @@ dependencies = [
     "numpy (>=1.26.4,<3)",
     "scipy (>=1.17.1,<2)",
     "networkx (>=3.3,<4)",
+    "scikit-network (>=0.33.5,<0.34)",
 ]
 
 [tool.poetry]
