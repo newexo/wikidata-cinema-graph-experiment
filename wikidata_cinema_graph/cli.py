@@ -12,7 +12,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-from art_graph.cinegraph import graph_io
+from art_graph.graph import graph_io
 
 from . import core, directories, dump, films, parallel, reduction, store
 from . import core_graph as core_graph_

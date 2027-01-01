@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
-from art_graph.cinegraph.fame import normalized_exponential_decay
+from art_graph.graph.weighting import normalized_exponential_decay
 from scipy.sparse.csgraph import connected_components
 
 from .familiarity import auc as _auc

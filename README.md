@@ -254,16 +254,21 @@ networkx graph of films and actors, so the core works with the same code as a
 graph built from TMDb. With `reduced=False` it builds the full core instead:
 the core films with every credited actor.
 
-- Films are artist-graph `WorkNode`s and actors are `PersonNode`s, keyed by QID.
-  Every node has a `name`, its label or `None`, and every film has a `year`, the
-  earliest year of its publication dates or `None`.
-- Every edge has the job `cast member` (Wikidata's P161) and an `order`: the
-  billing rank in the reduced core, and the first statement position in the
-  full core. artist-graph's `weight_by_edge_order` reads it to weight the edges
-  by billing.
+- It is built from artist-graph's records with `add_credit`. Films are
+  `WorkNode`s and actors are `PersonNode`s, keyed by QID. Actors are named and
+  films titled by their labels, and every film has the kind `film` and a
+  `year`, the earliest year of its publication dates or `None`.
+- A film or actor with no label is left out, with its credits, because
+  artist-graph's records require a name. In the dump of 7 December 2026, one
+  film of the core had no label, and every actor had one.
+- Every edge is Wikidata's cast member (P161) as artist-graph's `acting` job,
+  at a position counted from 1: the billing rank in the reduced core, and the
+  first statement position in the full core. artist-graph's `billing` rule
+  reads it to weight the edges by billing.
 
 `scripts/core_graph.py` saves the graph as an artist-graph graph file, JSON
-Lines that artist-graph's `graph_io.load` reads back, from version 0.5.0. The
+Lines that artist-graph's `graph_io.load` reads back, in the file format of
+artist-graph 1.0. The
 database is opened read-only, and an existing file is never overwritten.
 
 ```bash

@@ -1,26 +1,24 @@
 """The core as an artist-graph professional graph. See README.md.
 
 Read-only on the stage 3 database. Films and actors are artist-graph's
-``WorkNode`` and ``PersonNode``, keyed by QID, so the core works with the same
-code as a graph built from TMDb.
+``WorkNode`` and ``PersonNode``, keyed by QID, built from artist-graph's
+records, so the core works with the same code as a graph built from TMDb.
 """
 
 import re
 import sqlite3
 
 import networkx as nx
-from art_graph.cinegraph.grapher import add_arc
-from art_graph.cinegraph.node_types import PersonNode, WorkNode
+from art_graph.cinema import ACTING, FILM
+from art_graph.graph.grapher import add_credit
+from art_graph.records import Credit, Job, Person, Work
 
-# Wikidata's cast member property, P161.
-JOB = "cast member"
-
-# Each film's people, once each, with their order: billing rank in the reduced
-# core, and the first statement position in the full core.
+# Each film's people, once each, with their position counted from 1: billing
+# rank in the reduced core, and the first statement position in the full core.
 _CREDITS = {
     True: """SELECT work, person, min(rank) FROM reduced_credits
              GROUP BY work, person ORDER BY work, min(rank)""",
-    False: """SELECT c.work, c.person, min(c.position) FROM credits c
+    False: """SELECT c.work, c.person, min(c.position) + 1 FROM credits c
               JOIN core_films f ON f.work = c.work
               GROUP BY c.work, c.person ORDER BY c.work, min(c.position)""",
 }
@@ -41,16 +39,30 @@ def _year(conn: sqlite3.Connection, work: str) -> int | None:
 def core_graph(conn: sqlite3.Connection, *, reduced: bool = True) -> nx.Graph:
     """The reduced core, or with reduced=False the full core, as a graph.
 
-    Every node has a ``name``, its label or None, and every film a ``year``,
-    the earliest of its dates or None. Every edge has the job ``cast member``
-    and an ``order``, which artist-graph's ``weight_by_edge_order`` reads.
+    Each credit is Wikidata's cast member (P161) as artist-graph's acting job,
+    at its position, which artist-graph's ``billing`` rule reads. Persons are
+    named and films titled by their labels, and films dated by the earliest of
+    their dates, or None. A film or person with no label is left out, with its
+    credits: artist-graph's records require a name.
     """
     g = nx.Graph()
-    for work, person, order in conn.execute(_CREDITS[reduced]):
-        add_arc(g, work, person, JOB)
-        g.edges[WorkNode(work), PersonNode(person)]["order"] = order
-    for node in g:
-        g.nodes[node]["name"] = _label(conn, node.id)
-        if not node.is_person:
-            g.nodes[node]["year"] = _year(conn, node.id)
+    labels: dict[str, str | None] = {}
+    years: dict[str, int | None] = {}
+    for work, person, position in conn.execute(_CREDITS[reduced]).fetchall():
+        for qid in (work, person):
+            if qid not in labels:
+                labels[qid] = _label(conn, qid)
+        title, name = labels[work], labels[person]
+        if title is None or name is None:
+            continue
+        if work not in years:
+            years[work] = _year(conn, work)
+        add_credit(
+            g,
+            Credit(
+                person=Person(id=person, name=name),
+                work=Work(id=work, title=title, kind=FILM, year=years[work]),
+                jobs=(Job(name=ACTING, position=position),),
+            ),
+        )
     return g
