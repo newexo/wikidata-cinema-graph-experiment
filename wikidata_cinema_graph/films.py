@@ -25,13 +25,9 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import directories
-
 FILM = "Q11424"
 ANIMATED_FILM = "Q202866"
 PORNOGRAPHIC_FILM = "Q185529"
-
-EXCLUSIONS = "film_class_exclusions.csv"
 
 TABLES = {
     # excluded_by: the listed class this class is, or lies beneath; else NULL.
@@ -78,10 +74,8 @@ class Summary:
     listed: int
 
 
-def load_exclusions(path: Path | str | None = None) -> dict[str, str]:
+def load_exclusions(path: Path | str) -> dict[str, str]:
     """The reviewed exclusion list: class ID to the reason it is excluded."""
-    if path is None:
-        path = directories.package_data(EXCLUSIONS)
     with open(path, newline="") as f:
         return {row["qid"]: row["reason"] for row in csv.DictReader(f)}
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from art_graph.cinegraph import graph_io
 
-from . import core, dump, films, parallel, reduction, store
+from . import core, directories, dump, films, parallel, reduction, store
 from . import core_graph as core_graph_
 from . import fame_sheets as fame_sheets_
 from . import familiarity as familiarity_
@@ -25,6 +25,10 @@ from .stage1 import DumpMismatch, Progress, _resume_point, run
 # count barely mattered, and 4 MB batches were near the fastest. See README.md.
 DEFAULT_WORKERS = 6
 DEFAULT_BATCH_MB = 4
+
+# The reviewed lists that condition stages 2 and 3, in the repository's data/.
+EXCLUSIONS = "film_class_exclusions.csv"
+CATEGORIES = "core_award_categories.csv"
 
 
 def _print_progress(p: Progress) -> None:
@@ -131,7 +135,8 @@ def stage2(argv=None) -> int:
     parser.add_argument(
         "--exclusions",
         type=Path,
-        help="the reviewed list of excluded film classes; the packaged one by default",
+        default=directories.data(EXCLUSIONS),
+        help="the reviewed list of excluded film classes (default: %(default)s)",
     )
     args = parser.parse_args(argv)
 
@@ -167,7 +172,8 @@ def stage3(argv=None) -> int:
     parser.add_argument(
         "--categories",
         type=Path,
-        help="the reviewed list of core award categories; the packaged one by default",
+        default=directories.data(CATEGORIES),
+        help="the reviewed list of core award categories (default: %(default)s)",
     )
     parser.add_argument(
         "--top-billed",
