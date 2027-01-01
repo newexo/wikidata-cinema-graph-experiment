@@ -3,14 +3,15 @@ import sqlite3
 
 import networkx as nx
 import pytest
-from art_graph.cinegraph import fame, graph_io
-from art_graph.cinegraph.node_types import PersonNode, WorkNode
+from art_graph.cinema import ACTING, FILM
+from art_graph.graph import graph_io, weighting
+from art_graph.graph.node_types import PersonNode, WorkNode
 
 from .. import cli, core, core_graph, reduction, store
 
 # Core films F1 to F3 chain A-B-C-D, F2 credits B twice, and F4 credits E
 # alone. F5 joins A and D outside the core. The reduced core keeps F1 and F2,
-# with F1 ranking B ahead of A against statement order.
+# with F1 ranking B ahead of A against statement order. F4 has no label.
 CAST = {
     "F1": ["A", "B"],
     "F2": ["B", "C", "B"],
@@ -20,7 +21,17 @@ CAST = {
 }
 CORE = ["F1", "F2", "F3", "F4"]
 REDUCED = [("F1", 0, "A", 2), ("F1", 1, "B", 1), ("F2", 0, "B", 1), ("F2", 1, "C", 2)]
-LABELS = {"F1": "First", "F2": "Second", "A": "Ann", "B": "Bob", "C": None}
+LABELS = {
+    "F1": "First",
+    "F2": "Second",
+    "F3": "Third",
+    "F4": None,
+    "A": "Ann",
+    "B": "Bob",
+    "C": "Cat",
+    "D": "Dan",
+    "E": "Eve",
+}
 DATES = [("F1", 0, "+1999-05-01T00:00:00Z"), ("F1", 1, "+1998-00-00T00:00:00Z")]
 
 
@@ -71,35 +82,58 @@ def test_reduced_core_matches_its_tables(conn):
     assert g.number_of_edges() == credits
 
 
-def test_reduced_edges_carry_the_billing_rank_and_the_job(conn):
+def _job(g: nx.Graph, work: str, person: str) -> dict:
+    (job,) = g.edges[WorkNode(work), PersonNode(person)]["jobs"]
+    return job
+
+
+def test_reduced_edges_are_acting_at_the_billing_rank(conn):
     g = core_graph.core_graph(conn)
-    assert g.edges[WorkNode("F1"), PersonNode("A")] == {
-        "job": {"cast member"},
-        "order": 2,
-    }
-    assert g.edges[WorkNode("F1"), PersonNode("B")]["order"] == 1
+    assert _job(g, "F1", "A") == {"name": ACTING, "position": 2, "characters": []}
+    assert _job(g, "F1", "B")["position"] == 1
 
 
 def test_full_core_takes_every_credit_of_core_films_only(conn):
     g = core_graph.core_graph(conn, reduced=False)
-    assert {n.id for n in g if not n.is_person} == set(CORE)
-    assert {n.id for n in g if n.is_person} == {"A", "B", "C", "D", "E"}
+    assert {n.id for n in g if not n.is_person} == {"F1", "F2", "F3"}
+    assert {n.id for n in g if n.is_person} == {"A", "B", "C", "D"}
     assert WorkNode("F5") not in g
-    assert g.number_of_edges() == 7
+    assert g.number_of_edges() == 6
 
 
-def test_full_core_orders_by_statement_keeping_a_person_at_their_first(conn):
+def test_full_core_positions_by_statement_from_1_keeping_a_person_at_their_first(
+    conn,
+):
     g = core_graph.core_graph(conn, reduced=False)
-    assert g.edges[WorkNode("F2"), PersonNode("B")]["order"] == 0
-    assert g.edges[WorkNode("F2"), PersonNode("C")]["order"] == 1
+    assert _job(g, "F2", "B")["position"] == 1
+    assert _job(g, "F2", "C")["position"] == 2
+
+
+def test_a_film_with_no_label_is_left_out_with_its_credits(conn):
+    g = core_graph.core_graph(conn, reduced=False)
+    assert WorkNode("F4") not in g
+    assert PersonNode("E") not in g
+
+
+def test_a_person_with_no_label_is_left_out_with_their_credits(conn):
+    conn.execute("UPDATE names SET label = NULL WHERE qid = 'C'")
+    g = core_graph.core_graph(conn)
+    assert PersonNode("C") not in g
+    assert g.number_of_edges() == len(REDUCED) - 1
 
 
 def test_nodes_are_named_by_label_and_films_dated_by_earliest_year(conn):
     g = core_graph.core_graph(conn, reduced=False)
-    assert g.nodes[WorkNode("F1")] == {"name": "First", "year": 1998}
-    assert g.nodes[WorkNode("F3")] == {"name": None, "year": None}
-    assert g.nodes[PersonNode("A")] == {"name": "Ann"}
-    assert g.nodes[PersonNode("C")] == {"name": None}
+    assert g.nodes[WorkNode("F1")] == {
+        "title": "First",
+        "kind": FILM,
+        "year": 1998,
+        "image": None,
+        "rating": None,
+        "votes": None,
+    }
+    assert g.nodes[WorkNode("F3")]["year"] is None
+    assert g.nodes[PersonNode("A")] == {"name": "Ann", "image": None}
 
 
 def _moves_by_sql(conn: sqlite3.Connection, a: str, b: str) -> int | None:
@@ -126,7 +160,8 @@ def _moves_by_sql(conn: sqlite3.Connection, a: str, b: str) -> int | None:
 def test_paths_between_actors_agree_with_sql(conn):
     g = core_graph.core_graph(conn, reduced=False)
     seen = set()
-    for a, b in itertools.combinations("ABCDE", 2):
+    # E acts only in F4, which has no label, so E is not in the graph.
+    for a, b in itertools.combinations("ABCD", 2):
         try:
             hops = nx.shortest_path_length(g, PersonNode(a), PersonNode(b))
             moves = hops // 2 if hops <= 4 else None
@@ -137,11 +172,10 @@ def test_paths_between_actors_agree_with_sql(conn):
     assert seen == {1, 2, None}
 
 
-def test_the_order_feeds_artist_graphs_murdock_weights(conn):
+def test_the_billing_feeds_artist_graphs_murdock_rule(conn):
     g = core_graph.core_graph(conn)
-    fame.weight_by_edge_order(g, lambda d: d["order"])
-    first, second = (g.edges[WorkNode("F1"), PersonNode(p)] for p in ("B", "A"))
-    assert first["weight"] > second["weight"]
+    scores = weighting.billing()(g, WorkNode("F1"))
+    assert scores[PersonNode("B")] > scores[PersonNode("A")]
 
 
 def test_a_saved_graph_loads_back_the_same(conn, tmp_path):
@@ -170,7 +204,7 @@ def test_the_command_saves_the_graph_and_reports_its_size(tmp_path, capsys):
 def test_the_command_loads_the_full_core_when_asked(tmp_path):
     db, out = _file_database(tmp_path), tmp_path / "core.jsonl"
     assert cli.core_graph(["--db", str(db), "--out", str(out), "--full"]) == 0
-    assert graph_io.load(out).number_of_edges() == 7
+    assert graph_io.load(out).number_of_edges() == 6
 
 
 def test_the_command_refuses_to_replace_a_file(tmp_path, capsys):
