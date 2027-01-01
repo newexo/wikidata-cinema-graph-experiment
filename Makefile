@@ -79,27 +79,5 @@ deadcode-baseline:
 	    echo "no dead code found; no baseline needed"; \
 	fi
 
-ART_GRAPH_TAG := $(shell sed -n 's/^art-graph = .*tag = "\(.*\)".*/\1/p' pyproject.toml)
-
-# Build a wheel, install it into a throwaway virtualenv and run the shipped
-# tests against the INSTALLED package. The recipe changes directory first
-# because from the repository root `import $(PACKAGE)` resolves to the source
-# tree, which would silently test the wrong code.
-test-wheel:
-	rm -rf dist .wheeltest
-	poetry build -f wheel
-	python -m venv .wheeltest
-	@# If this project declares extras AND its shipped tests need them (for
-	@# example tests that mock a vendor symbol), install them here instead,
-	@# naming your catch-all extra in place of [all]:
-	@#   ./.wheeltest/bin/pip install --quiet "$$(ls dist/*.whl)[all]" pytest
-	@# art-graph is a git dependency, not on PyPI, so pip cannot resolve it
-	@# from the wheel's metadata. Install it first, at the tag pyproject.toml pins.
-	./.wheeltest/bin/pip install --quiet "art-graph @ git+https://github.com/newexo/artist-graph.git@$(ART_GRAPH_TAG)"
-	./.wheeltest/bin/pip install --quiet dist/*.whl pytest
-	cd "$$(mktemp -d)" && $(CURDIR)/.wheeltest/bin/python -m pytest --pyargs $(PACKAGE).tests -q
-	rm -rf .wheeltest
-	@echo "shipped tests pass against the installed wheel"
-
 .PHONY: test format format-check lint check coverage coverage-html \
-        import-boundaries deps-check deadcode deadcode-baseline test-wheel
+        import-boundaries deps-check deadcode deadcode-baseline

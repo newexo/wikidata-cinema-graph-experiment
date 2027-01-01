@@ -1,6 +1,6 @@
 import pytest
 
-from .. import cli, films, store
+from .. import cli, directories, films, store
 
 FILM, ANIMATED = films.FILM, films.ANIMATED_FILM
 
@@ -221,8 +221,8 @@ def test_exclusions_are_read_from_a_csv_file(tmp_path):
     }
 
 
-def test_the_packaged_exclusion_list_loads():
-    exclusions = films.load_exclusions()
+def test_the_reviewed_exclusion_list_in_data_loads():
+    exclusions = films.load_exclusions(directories.data(cli.EXCLUSIONS))
     assert all(qid.startswith("Q") for qid in exclusions)
 
 
@@ -244,13 +244,13 @@ def test_the_stage2_command_builds_the_tables(tmp_path, capsys):
     conn.close()
 
 
-def test_the_stage2_command_uses_the_packaged_list_by_default(tmp_path):
+def test_the_stage2_command_uses_the_list_in_data_by_default(tmp_path):
     path = tmp_path / "w.db"
     conn = store.connect(path)
     fill(conn)
-    packaged = films.load_exclusions()
+    reviewed = films.load_exclusions(directories.data(cli.EXCLUSIONS))
     conn.executemany(
-        "INSERT INTO links VALUES (?, 'P279', ?)", [(q, FILM) for q in packaged]
+        "INSERT INTO links VALUES (?, 'P279', ?)", [(q, FILM) for q in reviewed]
     )
     conn.commit()
     conn.close()
@@ -262,7 +262,7 @@ def test_the_stage2_command_uses_the_packaged_list_by_default(tmp_path):
         conn,
         "SELECT DISTINCT excluded_by FROM film_classes WHERE excluded_by IS NOT NULL",
     )
-    assert used == sorted(packaged)
+    assert used == sorted(reviewed)
     conn.close()
 
 

@@ -24,8 +24,6 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import directories
-
 FAMILIES = {
     "Q19020": "Academy Awards",
     "Q732997": "BAFTA Film Awards",
@@ -33,8 +31,6 @@ FAMILIES = {
 }
 
 KINDS = ("competitive", "honorary")
-
-CATEGORIES = "core_award_categories.csv"
 
 TABLES = {
     "core_categories": "category TEXT PRIMARY KEY, family TEXT NOT NULL,"
@@ -121,10 +117,8 @@ class Summary:
     honorary_actors: int
 
 
-def load_categories(path: Path | str | None = None) -> dict[str, tuple[str, str]]:
+def load_categories(path: Path | str) -> dict[str, tuple[str, str]]:
     """The reviewed category list: category ID to its family and kind."""
-    if path is None:
-        path = directories.package_data(CATEGORIES)
     with open(path, newline="") as f:
         rows = list(csv.DictReader(f))
     for row in rows:

@@ -20,7 +20,7 @@ Wikidata's structured data is released under
 ```bash
 conda create -n wikidata-graph python=3.12
 conda activate wikidata-graph
-pip install poetry==2.5.1
+pip install poetry==2.5.4
 poetry install
 ```
 
@@ -98,7 +98,7 @@ three rules. When several apply, the reason given is the first:
    beneath it. Only works declared pornographic are excluded; erotic film and
    other neighbouring classes are kept.
 3. **listed**: a class is on the reviewed exclusion list,
-   `wikidata_cinema_graph/data/film_class_exclusions.csv`, or beneath a class
+   `data/film_class_exclusions.csv`, or beneath a class
    on it. The list excludes what is not a released feature or short film, such
    as film projects, music videos, television specials and pilots, alternative
    cuts and advertisements, together with documentaries, fan, student,
@@ -134,7 +134,7 @@ rebuilds its tables each time:
 - `core_actors`: the credited casts of core films, and the recipients of an
   honorary core award who are credited in some film.
 
-The category list, `wikidata_cinema_graph/data/core_award_categories.csv`,
+The category list, `data/core_award_categories.csv`,
 holds each family's competitive film categories and the honorary awards that
 mark fame, such as the Academy Honorary Award, the Cecil B. DeMille Award and
 the BAFTA Fellowship. Television categories, ceremonies and the technical
@@ -357,3 +357,7 @@ didn't. The database is opened read-only.
 `make format` fixes formatting and import order. The other targets, and the
 conventions they enforce, come from [the template](https://github.com/newexo/template)
 this project was created from; its README explains them.
+
+The template's wheel test does not apply here. Nothing installs this project:
+the pipeline runs from a checkout, and the reviewed lists that condition it
+live in `data/`.
