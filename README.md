@@ -366,3 +366,19 @@ this project was created from; its README explains them.
 The template's wheel test does not apply here. Nothing installs this project:
 the pipeline runs from a checkout, and the reviewed lists that condition it
 live in `data/`.
+
+### The demo database
+
+The tests build a small demo database from a synthetic world, declared in
+`wikidata_cinema_graph/tests/synthetic_world.py`. The world is written out as a
+dump in Wikidata's exact line layout and run through the real pipeline, from
+reading the dump to the reduced core, with synthetic versions of the two
+reviewed lists in `wikidata_cinema_graph/tests/test_data/synthetic/`. It uses
+Wikidata's own IDs only where the pipeline names them, such as film (Q11424)
+and the award families, and invents the rest. Each of its films and people is
+there for one case the pipeline decides on, as its docstring lists.
+
+`wikidata_cinema_graph/tests/test_demo_database.py` pins what the pipeline
+makes of it: each stage's tables, the core graph, stage 4's incidence matrix,
+and artist-graph's uniform and billing weight matrices. Every expected value is
+derived by hand from the world, and the comments say how.
