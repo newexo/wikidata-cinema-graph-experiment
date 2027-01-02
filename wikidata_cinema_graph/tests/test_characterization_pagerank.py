@@ -1,9 +1,9 @@
 """Stage 4's PageRank agrees with artist-graph's and with networkx's.
 
-Stage 4 builds its own adjacency matrix and iterates PageRank itself. These
-tests check that it computes the same ranks as artist-graph's PageRank under
-the equivalent weighting, and that both agree with the reference: networkx's
-PageRank on a directed graph carrying artist-graph's weights, frozen.
+Stage 4 computes PageRank with artist-graph, from its own rules. These tests
+check that each of its variants computes the same ranks as artist-graph's
+PageRank under rules written here independently, and that both agree with the
+reference: networkx's PageRank on a directed graph carrying the weights, frozen.
 
 The graph is the largest component of the demo database's reduced core graph:
 F1 and F2 and their casts, A1 to A7. Stage 4 is given the same cast, in billing
@@ -63,12 +63,18 @@ def _share_of_work(g, person, work):
 
 
 WEIGHTINGS = {
-    False: {"persons": weighting.uniform, "works": weighting.uniform},
-    True: {
+    "uniform": {"persons": weighting.uniform, "works": weighting.uniform},
+    "billing": {
         "persons": weighting.by_edge(_share_of_work),
         "works": weighting.billing(exponent=MURDOCK),
     },
+    # Outward rules: a film's cast by billing, a person's films uniformly.
+    "outward": {
+        "persons": weighting.uniform,
+        "works": weighting.billing(exponent=MURDOCK),
+    },
 }
+VARIANTS = sorted(WEIGHTINGS)
 
 
 def _reference(w):
@@ -84,26 +90,38 @@ def _reference(w):
     )
 
 
-def _stage4(cast, weighted):
-    result = stage4.pagerank(cast, weighted=weighted)
+def _stage4(cast, variant):
+    rules = {
+        "uniform": stage4.UNIFORM,
+        "billing": stage4.BILLING,
+        "outward": stage4.OUTWARD,
+    }[variant]
+    result = stage4.pagerank(cast, rules=rules)
     kinds = {"film": WorkNode, "actor": PersonNode}
     return {kinds[kind](qid): score for (kind, qid), score in result.scores.items()}
 
 
-@pytest.mark.parametrize("weighted", [False, True], ids=["uniform", "billing"])
-def test_artist_graph_pagerank_agrees_with_networkx(graph, weighted):
-    w = weighting.weight_matrix(graph, **WEIGHTINGS[weighted])
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_artist_graph_pagerank_agrees_with_networkx(graph, variant):
+    w = weighting.weight_matrix(graph, **WEIGHTINGS[variant])
     ranks = ag_pagerank.pagerank(w, damping=DAMPING).ranks
     assert ranks == pytest.approx(_reference(w), abs=AGREEMENT)
 
 
-@pytest.mark.parametrize("weighted", [False, True], ids=["uniform", "billing"])
-def test_stage4_pagerank_agrees_with_networkx(graph, cast, weighted):
-    w = weighting.weight_matrix(graph, **WEIGHTINGS[weighted])
-    assert _stage4(cast, weighted) == pytest.approx(_reference(w), abs=AGREEMENT)
+@pytest.mark.parametrize("variant", VARIANTS)
+def test_stage4_pagerank_agrees_with_networkx(graph, cast, variant):
+    w = weighting.weight_matrix(graph, **WEIGHTINGS[variant])
+    assert _stage4(cast, variant) == pytest.approx(_reference(w), abs=AGREEMENT)
 
 
 def test_billing_changes_the_ranks(graph, cast):
     # Otherwise the weighted agreement would prove nothing about the weights.
-    uniform, billing = _stage4(cast, False), _stage4(cast, True)
+    uniform, billing = _stage4(cast, "uniform"), _stage4(cast, "billing")
     assert max(abs(uniform[n] - billing[n]) for n in uniform) > 1e-3
+
+
+def test_outward_rules_change_the_ranks_from_billing(graph, cast):
+    # A1 to A3 are billed in both films, at different places in casts of
+    # different sizes, so stepping to films uniformly moves their ranks.
+    billing, outward = _stage4(cast, "billing"), _stage4(cast, "outward")
+    assert max(abs(billing[n] - outward[n]) for n in billing) > 1e-4

@@ -212,7 +212,10 @@ def test_stage4_reduced(pipeline):
         + _auc("reduced", "0.25", 2)
         + "PageRank billing: "
         + pagerank
-        + _auc("billing", "0.25", 2),
+        + _auc("billing", "0.25", 2)
+        + "PageRank outward: "
+        + pagerank
+        + _auc("outward", "0.25", 2),
         "",
     )
 
@@ -257,7 +260,10 @@ def test_stage4_full(pipeline):
             + _auc("core", "0.25", 2)
             + "PageRank billing: "
             + full
-            + _auc("billing", "0.50", 1),
+            + _auc("billing", "0.50", 1)
+            + "PageRank outward: "
+            + full
+            + _auc("outward", "0.50", 1),
             "",
         )
     )

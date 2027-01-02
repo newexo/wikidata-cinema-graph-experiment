@@ -219,14 +219,24 @@ measurements. It only reads the SQLite file stage 3 wrote, and stores nothing.
 - **Dominance of prolific actors:** the share of paths between core actors
   that the top 10, 100 and 1,000 middle actors carry, and the actors who share
   a film with the most core actors.
-- **PageRank:** for the full graph, the graph of core films and their casts,
-  and the full graph weighted by billing. Each film's edges are weighted by
-  art-graph's normalized exponential decay over its cast, in statement order.
-  PageRank is computed on the largest connected component, with damping 0.85,
-  iterating until the total change is below 10⁻¹², and the command stops
-  rather than print scores that have not converged. networkx's default
-  tolerance is the number of nodes times 10⁻⁶, which on the full graph stops
-  after one iteration.
+- **PageRank:** for the full graph and the graph of core films and their casts,
+  unweighted, and for the full graph under two weightings by billing, each a
+  pair of artist-graph outward rules:
+  - `billing`, the model cinema_game has used since 2020: each credit is
+    weighted by the actor's share of the film's billing, art-graph's
+    normalized exponential decay over its cast in statement order, and the
+    same weight is used in both directions. From a film the surfer follows
+    billing; from a person, each film in proportion to the person's share of
+    it.
+  - `outward`: from a film the surfer follows billing, as above; from a
+    person, each of their films equally.
+
+  PageRank is artist-graph's, computed on the largest connected component with
+  damping 0.85, iterating until the total change is below 10⁻¹², and the
+  command stops rather than print scores that have not converged. networkx's
+  default tolerance is the number of nodes times 10⁻⁶, which on the full graph
+  stops after one iteration. On the full graph each variant takes 20 to 35
+  seconds.
 - **Agreement with a marker's marks,** as AUC, when the marks and the key of a
   fame marking sheet are given. An item outside the largest component scores
   zero.
@@ -255,7 +265,7 @@ With `--reduced`, the command measures the reduced core that stage 3 writes
 (see "The reduced core") in place of the full graph and its core: the films,
 credits and actors of `reduced_films`, `reduced_credits` and `reduced_actors`,
 each film's cast in billing rank. Every film and actor of the reduced graph is
-in its core. PageRank is computed unweighted and weighted by billing. It refuses
+in its core. PageRank is computed unweighted, `billing` and `outward`. It refuses
 a database without the reduced core. On the 2026-12-07 dump, the reduced graph
 has 3,433 films, 6,225 actors and 16,112 credits, with 30,316 one-move and
 479,036 two-move actor puzzles, 403,571 (84%) of them with a single solution.
@@ -416,10 +426,10 @@ make characterization
 
 - `test_demo_database.py`, above, pins each stage's tables on the demo
   database.
-- `test_characterization_pagerank.py` checks that stage 4's PageRank agrees
-  with artist-graph's under the equivalent weighting, uniform and billing with
-  the Murdock exponent, and that both agree with networkx's PageRank on a
-  directed graph carrying the frozen weights.
+- `test_characterization_pagerank.py` checks that each of stage 4's PageRank
+  variants, uniform, `billing` and `outward`, agrees with artist-graph's
+  PageRank under rules written independently in the test, and that both agree
+  with networkx's PageRank on a directed graph carrying the frozen weights.
 - `test_characterization_stage4.py` pins stage 4's measurements: sizes,
   puzzles, dominance, PageRank and AUC against synthetic marks.
 - `test_characterization_scripts.py` runs each script on the synthetic dump,
