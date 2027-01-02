@@ -24,7 +24,27 @@ pip install poetry==2.5.4
 poetry install
 ```
 
-## Stage 1: reading the dump
+## The pipeline
+
+The pipeline is five steps, run in this order, each by its own script in
+`scripts/`. Each step reads what the steps before it wrote into one SQLite
+file, and refuses to run if they have not been run. The step names are working
+names; the sections below, and the commands' messages, still number the first
+four as stages 1 to 4.
+
+| Step | Script | What it does |
+| --- | --- | --- |
+| 1. Load from dump | `load_from_dump.py` | Reads the dump into the SQLite file (stage 1) |
+| 2. Decide kind | `decide_kind.py` | Decides which works are films (stage 2) |
+| 3. Choose core | `choose_core.py` | Chooses the core and the reduced core (stage 3) |
+| 4. Build professional graph | `build_professional_graph.py` | Saves the core as an artist-graph graph file |
+| 5. Measure core | `measure_core.py` | Measures the credit graph and its core, and prints the measurements (stage 4) |
+
+Building the professional graph and measuring the core both read the core, and
+neither needs the other. The fame study's commands, `fame_sheets.py`,
+`familiarity.py`, `evidence.py` and `familiarity_summary.py`, read the core too.
+
+## Load from dump (stage 1)
 
 Stage 1 is the only stage that reads the dump. It keeps what the later stages
 need in a SQLite file:
@@ -42,7 +62,7 @@ languages, the English Wikipedia title, the number of Wikipedia language
 editions and the revision ID. Deprecated statements are not kept.
 
 ```bash
-python scripts/stage1.py --dump /path/to/latest-all.json.bz2 \
+python scripts/load_from_dump.py --dump /path/to/latest-all.json.bz2 \
     --db ~/datasets/wikidata-graph/wikidata-graph.db --limit 100000
 ```
 
@@ -75,7 +95,7 @@ run with a different dump is refused. So is a database written by an older
 stage 1 that lacks one of the current tables, because resuming it would fill
 that table for the later lines only; start a new database instead.
 
-## Stage 2: recognising films
+## Decide kind (stage 2)
 
 Stage 2 reads the database stage 1 wrote, and decides which of its works are
 films. A film is a work that is an instance of film (Q11424), or of any class
@@ -106,7 +126,7 @@ three rules. When several apply, the reason given is the first:
    kept. A listed class that is not beneath film is refused as a mistake.
 
 ```bash
-python scripts/stage2.py --db ~/datasets/wikidata-graph/wikidata-graph.db
+python scripts/decide_kind.py --db ~/datasets/wikidata-graph/wikidata-graph.db
 ```
 
 `--exclusions` gives another list in the same format. On the 2026-12-07 dump
@@ -115,7 +135,7 @@ there are 875 classes beneath film, 70 of them animated, 20 pornographic and
 are kept as films, and 1,020 animated, 1,698 pornographic and 1,469 listed are
 excluded.
 
-## Stage 3: the core
+## Choose core (stage 3)
 
 Stage 3 reads the tables stages 1 and 2 wrote, and finds the core: the films
 and actors that the Academy Awards (Q19020), the BAFTA Film Awards (Q732997)
@@ -147,7 +167,7 @@ with no credited cast cannot be part of any path, so it is left out of the
 core and counted.
 
 ```bash
-python scripts/stage3.py --db ~/datasets/wikidata-graph/wikidata-graph.db
+python scripts/choose_core.py --db ~/datasets/wikidata-graph/wikidata-graph.db
 ```
 
 `--categories` gives another list in the same format. On the 2026-12-07 dump,
@@ -183,9 +203,9 @@ On the 2026-12-07 dump, 3,433 of the 4,003 core films are English-language;
 billed, 16,112 of their 56,684 credits are kept, giving 6,225 actors; with the
 top 3, 9,893 credits and 3,945 actors.
 
-## Stage 4: measurements
+## Measure core (stage 4)
 
-`scripts/stage4.py` measures the credit graph and its core, and prints the
+`scripts/measure_core.py` measures the credit graph and its core, and prints the
 measurements. It only reads the SQLite file stage 3 wrote, and stores nothing.
 
 - **Sizes:** films with a credited cast, actors and credits in the full graph,
@@ -212,7 +232,7 @@ measurements. It only reads the SQLite file stage 3 wrote, and stores nothing.
   zero.
 
 ```bash
-python scripts/stage4.py --db ~/datasets/wikidata-graph/wikidata-graph.db \
+python scripts/measure_core.py --db ~/datasets/wikidata-graph/wikidata-graph.db \
     --actors-marks actors-marks.csv --actors-key sheets/actors-key.csv \
     --films-marks films-marks.csv --films-key sheets/films-key.csv
 ```
@@ -243,10 +263,10 @@ Its largest component holds 92.1% of its 9,658 nodes, and PageRank converges in
 167 iterations.
 
 ```bash
-python scripts/stage4.py --db ~/datasets/wikidata-graph/wikidata-graph.db --reduced
+python scripts/measure_core.py --db ~/datasets/wikidata-graph/wikidata-graph.db --reduced
 ```
 
-## The core as an artist-graph graph
+## Build professional graph
 
 `wikidata_cinema_graph.core_graph.core_graph(conn)` builds the reduced core as
 an [artist-graph](https://github.com/newexo/artist-graph) professional graph, a
@@ -266,14 +286,14 @@ the core films with every credited actor.
   first statement position in the full core. artist-graph's `billing` rule
   reads it to weight the edges by billing.
 
-`scripts/core_graph.py` saves the graph as an artist-graph graph file, JSON
+`scripts/build_professional_graph.py` saves the graph as an artist-graph graph file, JSON
 Lines that artist-graph's `graph_io.load` reads back, in the file format of
 artist-graph 1.0. The
 database is opened read-only, and an existing file is never overwritten.
 
 ```bash
-python scripts/core_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/reduced-core.jsonl
-python scripts/core_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/core.jsonl --full
+python scripts/build_professional_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/reduced-core.jsonl
+python scripts/build_professional_graph.py --db ~/datasets/wikidata-graph/wikidata-graph.db --out ~/datasets/wikidata-graph/core.jsonl --full
 ```
 
 On the 2026-12-07 dump, the reduced core's graph has 3,433 films, 6,225 actors
@@ -399,8 +419,8 @@ make characterization
   directed graph carrying the frozen weights.
 - `test_characterization_stage4.py` pins stage 4's measurements: sizes,
   puzzles, dominance, PageRank and AUC against synthetic marks.
-- `test_characterization_cli.py` runs each command on the synthetic dump, as a
-  person would, and pins its output, its exit code and its refusals.
+- `test_characterization_scripts.py` runs each script on the synthetic dump,
+  as a person would, and pins its output, its exit code and its refusals.
 
 Sizes, puzzles, dominance and AUC are derived by hand. PageRank scores, and the
 iteration counts the commands print, were recorded from the code, and say so.

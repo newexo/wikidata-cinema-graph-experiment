@@ -38,7 +38,7 @@ check: format-check lint test
 coverage:
 	poetry run coverage erase
 	rm -f .coverage.*
-	poetry run coverage run --source=$(PACKAGE) -m pytest
+	poetry run coverage run --source=$(PACKAGE),scripts -m pytest
 	# Children terminated mid-save leave files combine cannot read.
 	poetry run coverage combine -q 2>/dev/null; rm -f .coverage.*
 	poetry run coverage report --fail-under=$(COVERAGE_FAIL)
@@ -47,7 +47,7 @@ coverage:
 coverage-html:
 	poetry run coverage erase
 	rm -f .coverage.*
-	poetry run coverage run --source=$(PACKAGE) -m pytest
+	poetry run coverage run --source=$(PACKAGE),scripts -m pytest
 	# Children terminated mid-save leave files combine cannot read.
 	poetry run coverage combine -q 2>/dev/null; rm -f .coverage.*
 	poetry run coverage report --fail-under=$(COVERAGE_FAIL)

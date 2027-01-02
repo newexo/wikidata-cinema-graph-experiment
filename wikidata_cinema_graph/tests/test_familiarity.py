@@ -274,6 +274,21 @@ def test_the_command_asks_each_model_in_turn(tmp_path, monkeypatch, capsys):
     assert asked == ["m1"] * 4 + ["m:2"] * 4
 
 
+def test_the_command_refuses_more_decoys_than_the_core_can_give(tmp_path, capsys):
+    db = stage3_db(tmp_path)
+    sheets = tmp_path / "sheets"
+    sheets.mkdir()
+    conn = store.connect(db)
+    s = fame_sheets.Sample(actors=["A1"], films=["F1"])
+    fame_sheets.write(sheets, fame_sheets.tables(conn, s))
+    conn.close()
+    out = tmp_path / "out"
+    argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
+    assert commands.familiarity([*argv, "--decoys", "99", "--model", "m"]) == 2
+    assert capsys.readouterr().err.startswith("refused: ")
+    assert not out.exists()
+
+
 def test_the_summary_command_prints_a_row_per_model_and_kind(tmp_path, capsys):
     results = tmp_path / "results"
     results.mkdir()
