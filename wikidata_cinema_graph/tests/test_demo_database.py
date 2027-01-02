@@ -7,7 +7,6 @@ changing anything.
 """
 
 import math
-import sqlite3
 
 import networkx as nx
 import numpy as np
@@ -39,18 +38,16 @@ from .synthetic_world import (
     F8,
     F9,
     F10,
-    build_demo_database,
 )
+
+pytestmark = pytest.mark.characterization
 
 MURDOCK = -0.77
 
 
 @pytest.fixture(scope="module")
-def conn(tmp_path_factory):
-    path = build_demo_database(tmp_path_factory.mktemp("demo"))
-    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    yield c
-    c.close()
+def conn(demo_conn):
+    return demo_conn
 
 
 def _set(conn, sql):

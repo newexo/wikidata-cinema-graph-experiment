@@ -382,6 +382,7 @@ there for one case the pipeline decides on, as its docstring lists.
 makes of it: each stage's tables, the core graph, stage 4's incidence matrix,
 and artist-graph's uniform and billing weight matrices. Every expected value is
 derived by hand from the world, and the comments say how.
+These are characterization tests too, run by `make characterization`.
 
 ### The characterization tests
 
@@ -393,6 +394,8 @@ marked `characterization`, left out of `make test` and CI, and run locally:
 make characterization
 ```
 
+- `test_demo_database.py`, above, pins each stage's tables on the demo
+  database.
 - `test_characterization_pagerank.py` checks that stage 4's PageRank agrees
   with artist-graph's under the equivalent weighting, uniform and billing with
   the Murdock exponent, and that both agree with networkx's PageRank on a
