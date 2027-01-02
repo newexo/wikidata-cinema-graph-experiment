@@ -382,3 +382,25 @@ there for one case the pipeline decides on, as its docstring lists.
 makes of it: each stage's tables, the core graph, stage 4's incidence matrix,
 and artist-graph's uniform and billing weight matrices. Every expected value is
 derived by hand from the world, and the comments say how.
+
+### The characterization tests
+
+The characterization tests pin the pipeline's current behaviour on the demo
+database, so that a refactoring which changes any step's output fails. They are
+marked `characterization`, left out of `make test` and CI, and run locally:
+
+```
+make characterization
+```
+
+- `test_characterization_pagerank.py` checks that stage 4's PageRank agrees
+  with artist-graph's under the equivalent weighting, uniform and billing with
+  the Murdock exponent, and that both agree with networkx's PageRank on a
+  directed graph carrying the frozen weights.
+- `test_characterization_stage4.py` pins stage 4's measurements: sizes,
+  puzzles, dominance, PageRank and AUC against synthetic marks.
+- `test_characterization_cli.py` runs each command on the synthetic dump, as a
+  person would, and pins its output, its exit code and its refusals.
+
+Sizes, puzzles, dominance and AUC are derived by hand. PageRank scores, and the
+iteration counts the commands print, were recorded from the code, and say so.
