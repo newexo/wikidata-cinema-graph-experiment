@@ -3,7 +3,8 @@ import multiprocessing
 
 import pytest
 
-from .. import cli, parallel, stage1, store
+from .. import parallel, stage1, store
+from . import commands
 from .dump_line import line, statement
 from .test_stage1 import DUMP, HUMAN, SKIPPED, WORK, Clock
 
@@ -192,8 +193,8 @@ def test_main_runs_in_parallel(tmp_path, capsys):
         "--threads",
         "2",
     ]
-    assert cli.main([*args, "--limit", "10"]) == 0
-    assert cli.main(args) == 0
+    assert commands.load_from_dump([*args, "--limit", "10"]) == 0
+    assert commands.load_from_dump(args) == 0
     out = capsys.readouterr().out
     assert "resuming after line 10" in out and "end of the dump" in out
     conn = store.connect(db_path)

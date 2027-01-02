@@ -7,7 +7,8 @@ from art_graph.cinema import ACTING, FILM
 from art_graph.graph import graph_io, weighting
 from art_graph.graph.node_types import PersonNode, WorkNode
 
-from .. import cli, core, core_graph, reduction, store
+from .. import core, core_graph, reduction, store
+from . import commands
 
 # Core films F1 to F3 chain A-B-C-D, F2 credits B twice, and F4 credits E
 # alone. F5 joins A and D outside the core. The reduced core keeps F1 and F2,
@@ -196,21 +197,26 @@ def _file_database(tmp_path):
 
 def test_the_command_saves_the_graph_and_reports_its_size(tmp_path, capsys):
     db, out = _file_database(tmp_path), tmp_path / "core.jsonl"
-    assert cli.core_graph(["--db", str(db), "--out", str(out)]) == 0
+    assert commands.build_professional_graph(["--db", str(db), "--out", str(out)]) == 0
     assert graph_io.load(out).number_of_edges() == len(REDUCED)
     assert "2 films, 3 actors and 4 credits" in capsys.readouterr().out
 
 
 def test_the_command_loads_the_full_core_when_asked(tmp_path):
     db, out = _file_database(tmp_path), tmp_path / "core.jsonl"
-    assert cli.core_graph(["--db", str(db), "--out", str(out), "--full"]) == 0
+    assert (
+        commands.build_professional_graph(
+            ["--db", str(db), "--out", str(out), "--full"]
+        )
+        == 0
+    )
     assert graph_io.load(out).number_of_edges() == 6
 
 
 def test_the_command_refuses_to_replace_a_file(tmp_path, capsys):
     db, out = _file_database(tmp_path), tmp_path / "core.jsonl"
     out.write_text("keep")
-    assert cli.core_graph(["--db", str(db), "--out", str(out)]) == 2
+    assert commands.build_professional_graph(["--db", str(db), "--out", str(out)]) == 2
     assert out.read_text() == "keep"
     assert "refused" in capsys.readouterr().err
 
@@ -219,6 +225,8 @@ def test_the_command_refuses_a_database_without_the_reduced_core(tmp_path, capsy
     path = tmp_path / "bare.db"
     sqlite3.connect(path).close()
     out = tmp_path / "core.jsonl"
-    assert cli.core_graph(["--db", str(path), "--out", str(out)]) == 2
+    assert (
+        commands.build_professional_graph(["--db", str(path), "--out", str(out)]) == 2
+    )
     assert not out.exists()
     assert "refused" in capsys.readouterr().err

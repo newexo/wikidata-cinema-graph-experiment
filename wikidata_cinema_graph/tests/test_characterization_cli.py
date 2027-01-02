@@ -15,7 +15,8 @@ import re
 
 import pytest
 
-from .. import cli, core, directories, films, store
+from .. import core, directories, films, store
+from . import commands
 from .synthetic_world import (
     A3,
     A10,
@@ -69,18 +70,35 @@ def pipeline(tmp_path_factory, dump):
         x for flag, path in MARKS.items() for x in (flag, directories.test_data(path))
     ]
     return {
-        "stage1": _run(cli.main, "--dump", dump, "--db", db, "--workers", "0"),
+        "stage1": _run(
+            commands.load_from_dump, "--dump", dump, "--db", db, "--workers", "0"
+        ),
         "stage2": _run(
-            cli.stage2, "--db", db, "--exclusions", directories.test_data(EXCLUSIONS)
+            commands.decide_kind,
+            "--db",
+            db,
+            "--exclusions",
+            directories.test_data(EXCLUSIONS),
         ),
         "stage3": _run(
-            cli.stage3, "--db", db, "--categories", directories.test_data(CATEGORIES)
+            commands.choose_core,
+            "--db",
+            db,
+            "--categories",
+            directories.test_data(CATEGORIES),
         ),
-        "stage4 reduced": _run(cli.stage4, "--db", db, "--reduced", *marks),
-        "stage4 full": _run(cli.stage4, "--db", db, *marks),
-        "core_graph reduced": _run(cli.core_graph, "--db", db, "--out", d / "r.json"),
+        "stage4 reduced": _run(commands.measure_core, "--db", db, "--reduced", *marks),
+        "stage4 full": _run(commands.measure_core, "--db", db, *marks),
+        "core_graph reduced": _run(
+            commands.build_professional_graph, "--db", db, "--out", d / "r.json"
+        ),
         "core_graph full": _run(
-            cli.core_graph, "--db", db, "--out", d / "f.json", "--full"
+            commands.build_professional_graph,
+            "--db",
+            db,
+            "--out",
+            d / "f.json",
+            "--full",
         ),
         "directory": d,
     }
@@ -263,7 +281,13 @@ def test_core_graph(pipeline):
 
 def test_stage1_in_parallel_reads_the_same(dump, tmp_path):
     code, out, err = _run(
-        cli.main, "--dump", dump, "--db", tmp_path / "p.db", "--workers", "1"
+        commands.load_from_dump,
+        "--dump",
+        dump,
+        "--db",
+        tmp_path / "p.db",
+        "--workers",
+        "1",
     )
     assert (code, err) == (0, "")
     assert _masked(out).splitlines()[-1] == (
@@ -273,7 +297,9 @@ def test_stage1_in_parallel_reads_the_same(dump, tmp_path):
 
 def test_stage1_resumes_after_a_finished_dump(pipeline, dump):
     db = pipeline["directory"] / "demo.db"
-    code, out, err = _run(cli.main, "--dump", dump, "--db", db, "--workers", "0")
+    code, out, err = _run(
+        commands.load_from_dump, "--dump", dump, "--db", db, "--workers", "0"
+    )
     assert (code, err) == (0, "")
     assert _masked(out).startswith("resuming after line 30\n")
 
@@ -285,7 +311,9 @@ def test_stage1_refuses_another_dump(pipeline, tmp_path):
     other = tmp_path / "other.json.bz2"
     other.write_bytes(bz2.compress(b"".join(dump_lines())))
     db = pipeline["directory"] / "demo.db"
-    code, out, err = _run(cli.main, "--dump", other, "--db", db, "--workers", "0")
+    code, out, err = _run(
+        commands.load_from_dump, "--dump", other, "--db", db, "--workers", "0"
+    )
     assert (code, out) == (2, "")
     assert err.startswith("refused: ")
 
@@ -293,9 +321,9 @@ def test_stage1_refuses_another_dump(pipeline, tmp_path):
 @pytest.mark.parametrize(
     "command, message",
     [
-        (cli.stage2, "does not exist; run stage 1 first"),
-        (cli.stage3, "does not exist; run stage 1 first"),
-        (cli.stage4, "does not exist; run stage 1 first"),
+        (commands.decide_kind, "does not exist; run stage 1 first"),
+        (commands.choose_core, "does not exist; run stage 1 first"),
+        (commands.measure_core, "does not exist; run stage 1 first"),
     ],
     ids=["stage2", "stage3", "stage4"],
 )
@@ -307,7 +335,9 @@ def test_later_stages_refuse_a_missing_database(tmp_path, command, message):
 
 def test_core_graph_refuses_a_missing_database(tmp_path):
     db = tmp_path / "missing.db"
-    assert _run(cli.core_graph, "--db", db, "--out", tmp_path / "g.json") == (
+    assert _run(
+        commands.build_professional_graph, "--db", db, "--out", tmp_path / "g.json"
+    ) == (
         2,
         "",
         f"refused: {db} does not exist\n",
@@ -317,7 +347,9 @@ def test_core_graph_refuses_a_missing_database(tmp_path):
 def test_core_graph_refuses_to_overwrite(pipeline):
     d = pipeline["directory"]
     out = d / "r.json"
-    assert _run(cli.core_graph, "--db", d / "demo.db", "--out", out) == (
+    assert _run(
+        commands.build_professional_graph, "--db", d / "demo.db", "--out", out
+    ) == (
         2,
         "",
         f"refused: {out} exists\n",
@@ -331,7 +363,7 @@ def stages(tmp_path_factory, dump):
     paths = {}
     for name in ("stage1", "stage2", "core"):
         db = d / f"{name}.db"
-        _run(cli.main, "--dump", dump, "--db", db, "--workers", "0")
+        _run(commands.load_from_dump, "--dump", dump, "--db", db, "--workers", "0")
         paths[name] = db
     for name in ("stage2", "core"):
         conn = store.connect(paths[name])
@@ -345,7 +377,7 @@ def stages(tmp_path_factory, dump):
 
 def test_stage3_refuses_before_stage2(stages):
     db = stages["stage1"]
-    assert _run(cli.stage3, "--db", db) == (
+    assert _run(commands.choose_core, "--db", db) == (
         2,
         "",
         f"refused: {db} has no films; run stage 2 first\n",
@@ -354,7 +386,7 @@ def test_stage3_refuses_before_stage2(stages):
 
 def test_stage4_refuses_before_stage3(stages):
     db = stages["stage2"]
-    assert _run(cli.stage4, "--db", db) == (
+    assert _run(commands.measure_core, "--db", db) == (
         2,
         "",
         f"refused: {db} has no core; run stage 3 first\n",
@@ -363,7 +395,7 @@ def test_stage4_refuses_before_stage3(stages):
 
 def test_stage4_reduced_refuses_without_a_reduced_core(stages):
     db = stages["core"]
-    assert _run(cli.stage4, "--db", db, "--reduced") == (
+    assert _run(commands.measure_core, "--db", db, "--reduced") == (
         2,
         "",
         f"refused: {db} has no reduced core; run stage 3 from 0.3.6\n",
@@ -378,11 +410,17 @@ def test_stage4_reduced_refuses_without_a_reduced_core(stages):
 def test_core_graph_refuses_without_its_core(stages, tmp_path, full, need):
     db = stages["core"] if not full else stages["stage2"]
     args = ["--db", db, "--out", tmp_path / "g.json"] + (["--full"] if full else [])
-    assert _run(cli.core_graph, *args) == (2, "", f"refused: {db} has no {need}\n")
+    assert _run(commands.build_professional_graph, *args) == (
+        2,
+        "",
+        f"refused: {db} has no {need}\n",
+    )
 
 
 def test_stage3_refuses_a_top_billed_below_1(stages):
-    code, out, err = _run(cli.stage3, "--db", stages["core"], "--top-billed", "0")
+    code, out, err = _run(
+        commands.choose_core, "--db", stages["core"], "--top-billed", "0"
+    )
     assert (code, out) == (2, "")
     assert err.endswith("error: --top-billed must be at least 1\n")
 
@@ -390,7 +428,7 @@ def test_stage3_refuses_a_top_billed_below_1(stages):
 def test_stage4_refuses_marks_without_a_key(pipeline):
     db = pipeline["directory"] / "demo.db"
     marks = directories.test_data(MARKS["--actors-marks"])
-    code, out, err = _run(cli.stage4, "--db", db, "--actors-marks", marks)
+    code, out, err = _run(commands.measure_core, "--db", db, "--actors-marks", marks)
     assert (code, out) == (2, "")
     assert err.endswith("error: --actors-marks and --actors-key go together\n")
 
@@ -406,7 +444,9 @@ def _asking_args(db, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "command", [cli.familiarity, cli.evidence], ids=["familiarity", "evidence"]
+    "command",
+    [commands.familiarity, commands.evidence],
+    ids=["familiarity", "evidence"],
 )
 def test_asking_refuses_a_missing_database(tmp_path, command):
     db = tmp_path / "missing.db"
@@ -418,7 +458,9 @@ def test_asking_refuses_a_missing_database(tmp_path, command):
 
 
 @pytest.mark.parametrize(
-    "command", [cli.familiarity, cli.evidence], ids=["familiarity", "evidence"]
+    "command",
+    [commands.familiarity, commands.evidence],
+    ids=["familiarity", "evidence"],
 )
 def test_asking_refuses_a_database_without_credits(stages, tmp_path, command):
     db = stages["stage2"]
@@ -431,7 +473,7 @@ def test_asking_refuses_a_database_without_credits(stages, tmp_path, command):
 
 def test_fame_sheets_refuses_a_missing_database(tmp_path):
     db = tmp_path / "missing.db"
-    assert _run(cli.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
+    assert _run(commands.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
         2,
         "",
         f"refused: {db} does not exist\n",
@@ -440,14 +482,16 @@ def test_fame_sheets_refuses_a_missing_database(tmp_path):
 
 def test_fame_sheets_refuses_a_database_without_a_core(stages, tmp_path):
     db = stages["stage2"]
-    assert _run(cli.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
+    assert _run(commands.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
         2,
         "",
         f"refused: {db} has no core; run stage 3 first\n",
     )
 
 
-@pytest.mark.parametrize("command", [cli.stage2, cli.stage3], ids=["stage2", "stage3"])
+@pytest.mark.parametrize(
+    "command", [commands.decide_kind, commands.choose_core], ids=["stage2", "stage3"]
+)
 def test_later_stages_refuse_an_older_database(tmp_path, command):
     db = tmp_path / "older.db"
     conn = store.connect(db)
@@ -464,7 +508,9 @@ def test_stage1_refuses_an_older_database(tmp_path, dump):
     conn = store.connect(db)
     conn.execute("DROP TABLE work_genres")
     conn.close()
-    code, out, err = _run(cli.main, "--dump", dump, "--db", db, "--workers", "0")
+    code, out, err = _run(
+        commands.load_from_dump, "--dump", dump, "--db", db, "--workers", "0"
+    )
     assert (code, out) == (2, "")
     assert err.startswith("refused: ")
     assert "work_genres" in err

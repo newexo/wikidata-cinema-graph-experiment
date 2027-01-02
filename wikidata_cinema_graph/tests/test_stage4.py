@@ -2,7 +2,8 @@ import math
 
 import pytest
 
-from .. import cli, core, reduction, stage4, store
+from .. import core, reduction, stage4, store
+from . import commands
 from .test_core import CATEGORIES, fill
 
 D = stage4.DAMPING
@@ -161,7 +162,7 @@ def test_the_command_prints_the_measurements(tmp_path, capsys):
     )
     key = write(tmp_path / "key.csv", [("number", "qid"), ("1", "H1"), ("2", "H4")])
     assert (
-        cli.stage4(
+        commands.measure_core(
             ["--db", str(path), "--actors-marks", str(marks), "--actors-key", str(key)]
         )
         == 0
@@ -187,7 +188,7 @@ def test_the_command_can_measure_the_reduced_core(tmp_path, capsys):
     core.build(conn, CATEGORIES)
     reduction.build(conn)
     conn.close()
-    assert cli.stage4(["--db", str(path), "--reduced"]) == 0
+    assert commands.measure_core(["--db", str(path), "--reduced"]) == 0
     out = capsys.readouterr().out
     assert "reduced core: 1 films, 1 actors" in out
     assert "PageRank reduced:" in out and "PageRank billing:" in out
@@ -200,12 +201,12 @@ def test_the_command_refuses_a_database_without_the_reduced_core(tmp_path, capsy
     fill(conn)
     core.build(conn, CATEGORIES)
     conn.close()
-    assert cli.stage4(["--db", str(path), "--reduced"]) == 2
+    assert commands.measure_core(["--db", str(path), "--reduced"]) == 2
     assert "no reduced core" in capsys.readouterr().err
 
 
 def test_the_command_refuses_a_missing_database(tmp_path, capsys):
-    assert cli.stage4(["--db", str(tmp_path / "none.db")]) == 2
+    assert commands.measure_core(["--db", str(tmp_path / "none.db")]) == 2
     assert "does not exist" in capsys.readouterr().err
 
 
@@ -216,4 +217,6 @@ def test_the_command_needs_marks_and_key_together(tmp_path, capsys):
     core.build(conn, CATEGORIES)
     conn.close()
     with pytest.raises(SystemExit):
-        cli.stage4(["--db", str(path), "--films-marks", str(tmp_path / "m.csv")])
+        commands.measure_core(
+            ["--db", str(path), "--films-marks", str(tmp_path / "m.csv")]
+        )
