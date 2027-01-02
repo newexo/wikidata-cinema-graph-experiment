@@ -11,6 +11,11 @@ COVERAGE_FAIL = 50
 test:
 	poetry run pytest
 
+# Run the characterization tests, which pin the pipeline's current behaviour on
+# the demo database. Local only: CI does not run them.
+characterization:
+	poetry run pytest -m characterization
+
 # Format the code using Ruff. Applies safe lint fixes (import sorting,
 # pyupgrade rewrites) before formatting, so `make check` passes afterwards.
 format:
@@ -79,5 +84,5 @@ deadcode-baseline:
 	    echo "no dead code found; no baseline needed"; \
 	fi
 
-.PHONY: test format format-check lint check coverage coverage-html \
+.PHONY: test characterization format format-check lint check coverage coverage-html \
         import-boundaries deps-check deadcode deadcode-baseline

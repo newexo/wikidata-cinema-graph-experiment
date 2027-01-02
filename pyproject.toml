@@ -65,6 +65,10 @@ select = ["E", "F", "I", "UP", "ERA001"]
 
 [tool.pytest.ini_options]
 testpaths = ["wikidata_cinema_graph/tests"]
+# Characterization tests pin the pipeline's current behaviour on the demo
+# database. They run locally with `make characterization`, not in CI.
+markers = ["characterization: pins current behaviour; run with make characterization"]
+addopts = ["-m", "not characterization"]
 
 [tool.coverage.run]
 # The parallel pass runs in child processes, and its reader leaves with
