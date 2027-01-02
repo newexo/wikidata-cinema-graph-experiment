@@ -14,7 +14,7 @@ from pathlib import Path
 
 from art_graph.graph import graph_io
 
-from . import core, directories, dump, films, parallel, reduction, store
+from . import core, directories, dump, films, parallel, preconditions, reduction, store
 from . import core_graph as core_graph_
 from . import fame_sheets as fame_sheets_
 from . import familiarity as familiarity_
@@ -40,6 +40,7 @@ def _print_progress(p: Progress) -> None:
     )
 
 
+@preconditions.refusing
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Stage 1: read the Wikidata dump into the SQLite file,"
@@ -74,11 +75,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     args.db.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        conn = store.connect(args.db)
-    except store.OlderDatabase as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 2
+    conn = store.connect(args.db)
     try:
         dump_name, dump_size = args.dump.name, args.dump.stat().st_size
         started, _ = _resume_point(conn, dump_name, dump_size)
@@ -126,6 +123,7 @@ def main(argv=None) -> int:
     return 0
 
 
+@preconditions.refusing
 def stage2(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Stage 2: decide which works with a cast are films, rebuilding"
@@ -140,15 +138,8 @@ def stage2(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    # Connecting would create an empty file, so a wrong path must stop here.
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
-        return 2
-    try:
-        conn = store.connect(args.db)
-    except store.OlderDatabase as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 2
+    preconditions.database(args.db, hint="run stage 1 first")
+    conn = store.connect(args.db)
     try:
         s = films.build(conn, films.load_exclusions(args.exclusions))
     finally:
@@ -163,6 +154,7 @@ def stage2(argv=None) -> int:
     return 0
 
 
+@preconditions.refusing
 def stage3(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Stage 3: find the core films and core actors, rebuilding"
@@ -186,23 +178,10 @@ def stage3(argv=None) -> int:
     if args.top_billed < 1:
         parser.error("--top-billed must be at least 1")
 
-    # Connecting would create an empty file, so a wrong path must stop here.
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
-        return 2
+    preconditions.database(args.db, hint="run stage 1 first")
+    conn = store.connect(args.db)
     try:
-        conn = store.connect(args.db)
-    except store.OlderDatabase as e:
-        print(f"refused: {e}", file=sys.stderr)
-        return 2
-    try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'films'"
-        ).fetchone():
-            print(
-                f"refused: {args.db} has no films; run stage 2 first", file=sys.stderr
-            )
-            return 2
+        preconditions.table(conn, args.db, "films", missing="films; run stage 2 first")
         s = core.build(conn, core.load_categories(args.categories))
         r = reduction.build(conn, top_billed=args.top_billed)
     finally:
@@ -241,6 +220,7 @@ def _marked(marks: Path, key: Path) -> dict[str, int]:
     return {qid[number]: v for (_, number), v in _marks(marks, "").items()}
 
 
+@preconditions.refusing
 def stage4(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Stage 4: measure the credit graph and its core, read-only on"
@@ -269,28 +249,19 @@ def stage4(argv=None) -> int:
         if marks is not None:
             marked[kind] = (label, _marked(marks, key))
 
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist; run stage 1 first", file=sys.stderr)
-        return 2
+    preconditions.database(args.db, hint="run stage 1 first")
     conn = sqlite3.connect(f"file:{args.db}?mode=ro", uri=True)
     try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'core_films'"
-        ).fetchone():
-            print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
-            return 2
-        if (
-            args.reduced
-            and not conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table'"
-                " AND name = 'reduced_films'"
-            ).fetchone()
-        ):
-            print(
-                f"refused: {args.db} has no reduced core; run stage 3 from 0.3.6",
-                file=sys.stderr,
+        preconditions.table(
+            conn, args.db, "core_films", missing="core; run stage 3 first"
+        )
+        if args.reduced:
+            preconditions.table(
+                conn,
+                args.db,
+                "reduced_films",
+                missing="reduced core; run stage 3 from 0.3.6",
             )
-            return 2
         g = stage4_.load(conn, reduced=args.reduced)
         names = dict(conn.execute("SELECT qid, label FROM names"))
     finally:
@@ -360,6 +331,7 @@ def _plural(n: int, word: str) -> str:
     return f"{n:,} {word}" + ("" if n == 1 else "s")
 
 
+@preconditions.refusing
 def core_graph(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Save the reduced core, or with --full the full core, as an"
@@ -374,23 +346,17 @@ def core_graph(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist", file=sys.stderr)
-        return 2
+    preconditions.database(args.db)
     if args.out.exists():
         print(f"refused: {args.out} exists", file=sys.stderr)
         return 2
     table = "core_films" if args.full else "reduced_films"
     conn = sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)
     try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
-        ).fetchone():
-            need = "core; run stage 3"
-            if not args.full:
-                need = "reduced core; run stage 3 from 0.3.6"
-            print(f"refused: {args.db} has no {need}", file=sys.stderr)
-            return 2
+        need = "core; run stage 3"
+        if not args.full:
+            need = "reduced core; run stage 3 from 0.3.6"
+        preconditions.table(conn, args.db, table, missing=need)
         g = core_graph_.core_graph(conn, reduced=not args.full)
     finally:
         conn.close()
@@ -405,6 +371,7 @@ def core_graph(argv: list[str] | None = None) -> int:
     return 0
 
 
+@preconditions.refusing
 def fame_sheets(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Draw a seeded sample of core actors and core films, and write"
@@ -419,16 +386,12 @@ def fame_sheets(argv=None) -> int:
     parser.add_argument("--films", type=int, default=fame_sheets_.FILMS)
     args = parser.parse_args(argv)
 
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist", file=sys.stderr)
-        return 2
+    preconditions.database(args.db)
     conn = sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)
     try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'core_actors'"
-        ).fetchone():
-            print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
-            return 2
+        preconditions.table(
+            conn, args.db, "core_actors", missing="core; run stage 3 first"
+        )
         try:
             sample = fame_sheets_.draw(conn, args.seed, args.actors, args.films)
         except fame_sheets_.TooFew as e:
@@ -473,16 +436,10 @@ def _asking(argv, description: str, run, num_predict: int) -> int:
     parser.add_argument("--decoys", type=int, default=familiarity_.DECOYS)
     args = parser.parse_args(argv)
 
-    if not args.db.exists():
-        print(f"refused: {args.db} does not exist", file=sys.stderr)
-        return 2
+    preconditions.database(args.db)
     conn = sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)
     try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credits'"
-        ).fetchone():
-            print(f"refused: {args.db} has no core; run stage 3 first", file=sys.stderr)
-            return 2
+        preconditions.table(conn, args.db, "credits", missing="core; run stage 3 first")
         try:
             items = familiarity_.items(
                 conn, args.sheets, args.prefix, args.seed, args.decoys
@@ -505,6 +462,7 @@ def _asking(argv, description: str, run, num_predict: int) -> int:
     return 0
 
 
+@preconditions.refusing
 def familiarity(argv=None) -> int:
     return _asking(
         argv,
@@ -515,6 +473,7 @@ def familiarity(argv=None) -> int:
     )
 
 
+@preconditions.refusing
 def evidence(argv=None) -> int:
     return _asking(
         argv,
