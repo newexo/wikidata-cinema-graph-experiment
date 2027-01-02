@@ -393,3 +393,78 @@ def test_stage4_refuses_marks_without_a_key(pipeline):
     code, out, err = _run(cli.stage4, "--db", db, "--actors-marks", marks)
     assert (code, out) == (2, "")
     assert err.endswith("error: --actors-marks and --actors-key go together\n")
+
+
+# The commands that read the core for marking and for asking models.
+
+
+def _asking_args(db, tmp_path):
+    return ["--db", db, "--sheets", tmp_path, "--out", tmp_path / "out"] + [
+        "--model",
+        "m",
+    ]
+
+
+@pytest.mark.parametrize(
+    "command", [cli.familiarity, cli.evidence], ids=["familiarity", "evidence"]
+)
+def test_asking_refuses_a_missing_database(tmp_path, command):
+    db = tmp_path / "missing.db"
+    assert _run(command, *_asking_args(db, tmp_path)) == (
+        2,
+        "",
+        f"refused: {db} does not exist\n",
+    )
+
+
+@pytest.mark.parametrize(
+    "command", [cli.familiarity, cli.evidence], ids=["familiarity", "evidence"]
+)
+def test_asking_refuses_a_database_without_credits(stages, tmp_path, command):
+    db = stages["stage2"]
+    assert _run(command, *_asking_args(db, tmp_path)) == (
+        2,
+        "",
+        f"refused: {db} has no core; run stage 3 first\n",
+    )
+
+
+def test_fame_sheets_refuses_a_missing_database(tmp_path):
+    db = tmp_path / "missing.db"
+    assert _run(cli.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
+        2,
+        "",
+        f"refused: {db} does not exist\n",
+    )
+
+
+def test_fame_sheets_refuses_a_database_without_a_core(stages, tmp_path):
+    db = stages["stage2"]
+    assert _run(cli.fame_sheets, "--db", db, "--out", tmp_path / "out") == (
+        2,
+        "",
+        f"refused: {db} has no core; run stage 3 first\n",
+    )
+
+
+@pytest.mark.parametrize("command", [cli.stage2, cli.stage3], ids=["stage2", "stage3"])
+def test_later_stages_refuse_an_older_database(tmp_path, command):
+    db = tmp_path / "older.db"
+    conn = store.connect(db)
+    conn.execute("DROP TABLE work_genres")
+    conn.close()
+    code, out, err = _run(command, "--db", db)
+    assert (code, out) == (2, "")
+    assert err.startswith("refused: ")
+    assert "work_genres" in err
+
+
+def test_stage1_refuses_an_older_database(tmp_path, dump):
+    db = tmp_path / "older.db"
+    conn = store.connect(db)
+    conn.execute("DROP TABLE work_genres")
+    conn.close()
+    code, out, err = _run(cli.main, "--dump", dump, "--db", db, "--workers", "0")
+    assert (code, out) == (2, "")
+    assert err.startswith("refused: ")
+    assert "work_genres" in err
