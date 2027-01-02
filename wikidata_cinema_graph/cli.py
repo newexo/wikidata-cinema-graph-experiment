@@ -26,10 +26,6 @@ from .stage1 import DumpMismatch, Progress, _resume_point, run
 DEFAULT_WORKERS = 6
 DEFAULT_BATCH_MB = 4
 
-# The reviewed lists that condition stages 2 and 3, in the repository's data/.
-EXCLUSIONS = "film_class_exclusions.csv"
-CATEGORIES = "core_award_categories.csv"
-
 
 def _print_progress(p: Progress) -> None:
     print(
@@ -133,7 +129,7 @@ def stage2(argv=None) -> int:
     parser.add_argument(
         "--exclusions",
         type=Path,
-        default=directories.data(EXCLUSIONS),
+        default=directories.data(films.EXCLUSIONS),
         help="the reviewed list of excluded film classes (default: %(default)s)",
     )
     args = parser.parse_args(argv)
@@ -164,7 +160,7 @@ def stage3(argv=None) -> int:
     parser.add_argument(
         "--categories",
         type=Path,
-        default=directories.data(CATEGORIES),
+        default=directories.data(core.CATEGORIES),
         help="the reviewed list of core award categories (default: %(default)s)",
     )
     parser.add_argument(
@@ -217,7 +213,9 @@ def _marked(marks: Path, key: Path) -> dict[str, int]:
     """A marker's marks, by qid: 1 where the last column is y."""
     with open(key, newline="", encoding="utf-8") as f:
         qid = {r["number"]: r["qid"] for r in csv.DictReader(f)}
-    return {qid[number]: v for (_, number), v in _marks(marks, "").items()}
+    return {
+        qid[number]: v for (_, number), v in familiarity_.read_marks(marks, "").items()
+    }
 
 
 @preconditions.refusing
@@ -485,12 +483,6 @@ def evidence(argv=None) -> int:
     )
 
 
-def _marks(path: Path, kind: str) -> dict[tuple[str, str], int]:
-    with open(path, newline="", encoding="utf-8") as f:
-        rows = list(csv.reader(f))[1:]
-    return {(kind, r[0]): int(r[-1].strip().lower() == "y") for r in rows}
-
-
 def familiarity_summary(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare each model's answers with one marker's marks."
@@ -503,8 +495,8 @@ def familiarity_summary(argv=None) -> int:
     args = parser.parse_args(argv)
 
     marks = {
-        **_marks(args.actors_marks, "actor"),
-        **_marks(args.films_marks, "film"),
+        **familiarity_.read_marks(args.actors_marks, "actor"),
+        **familiarity_.read_marks(args.films_marks, "film"),
     }
     print(
         f"{'model':34} {'kind':5} {'n':>4} {'yes':>5} {'decoy':>6} {'verif':>6}"

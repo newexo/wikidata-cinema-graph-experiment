@@ -422,3 +422,14 @@ def test_the_summary_command_reads_evidence_files(tmp_path, capsys):
     assert commands.familiarity_summary([*argv, "--films-marks", str(marks)]) == 0
     out = capsys.readouterr().out
     assert "auc" in out and "1.00" in out
+
+
+def test_read_marks_takes_y_in_the_last_column_as_marked(tmp_path):
+    path = tmp_path / "marks.csv"
+    path.write_text("number,name,recognise (y/n)\n1,A,y\n2,B,n\n3,C, Y \n4,D,\n")
+    assert familiarity.read_marks(path, "actor") == {
+        ("actor", "1"): 1,
+        ("actor", "2"): 0,
+        ("actor", "3"): 1,
+        ("actor", "4"): 0,
+    }

@@ -1,6 +1,6 @@
 import pytest
 
-from .. import cli, core, directories, films, store
+from .. import core, directories, films, store
 from . import commands
 
 FILM = films.FILM
@@ -229,7 +229,7 @@ def test_a_category_of_an_unknown_kind_is_refused(tmp_path):
 
 
 def test_the_reviewed_category_list_in_data_loads():
-    categories = core.load_categories(directories.data(cli.CATEGORIES))
+    categories = core.load_categories(directories.data(core.CATEGORIES))
     kinds = [kind for _, kind in categories.values()]
     assert (kinds.count("competitive"), kinds.count("honorary")) == (109, 12)
     assert {family for family, _ in categories.values()} == set(core.FAMILIES)
@@ -262,7 +262,7 @@ def test_the_stage3_command_uses_the_list_in_data_by_default(tmp_path):
     path = tmp_path / "w.db"
     conn = store.connect(path)
     fill(conn)
-    reviewed = core.load_categories(directories.data(cli.CATEGORIES))
+    reviewed = core.load_categories(directories.data(core.CATEGORIES))
     conn.executemany(
         "INSERT INTO links VALUES (?, 'P31', ?)",
         [(q, family) for q, (family, _) in reviewed.items()],

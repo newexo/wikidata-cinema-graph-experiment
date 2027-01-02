@@ -25,6 +25,9 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+# The reviewed list of excluded film classes, in the repository's data/.
+EXCLUSIONS = "film_class_exclusions.csv"
+
 FILM = "Q11424"
 ANIMATED_FILM = "Q202866"
 PORNOGRAPHIC_FILM = "Q185529"

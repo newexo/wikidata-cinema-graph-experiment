@@ -24,6 +24,9 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+# The reviewed list of core award categories, in the repository's data/.
+CATEGORIES = "core_award_categories.csv"
+
 FAMILIES = {
     "Q19020": "Academy Awards",
     "Q732997": "BAFTA Film Awards",
