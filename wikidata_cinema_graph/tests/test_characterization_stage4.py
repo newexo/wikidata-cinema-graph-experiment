@@ -263,6 +263,36 @@ RECORDED = {
         A9: 0.08579115279342472,
         A10: 0.02965982086736642,
     },
+    "reduced outward": {
+        F1: 0.20790189276051613,
+        F2: 0.17232096136080752,
+        F9: 0.10356092966267712,
+        A1: 0.0637792915699792,
+        A2: 0.2083786580295209,
+        A3: 0.11794956532533665,
+        A4: 0.05220963586899151,
+        A5: 0.03222854767444529,
+        A6: 0.022977042721291186,
+        A7: 0.018693475026434783,
+    },
+    "full outward": {
+        F1: 0.1321573439066315,
+        F2: 0.12574412051937686,
+        F3: 0.06324043536322177,
+        F4: 0.03223410156153585,
+        F5: 0.0949427016498928,
+        F9: 0.04154616186398552,
+        A1: 0.13150522026871808,
+        A2: 0.07569685144477795,
+        A3: 0.0816975610083743,
+        A4: 0.07295607953340141,
+        A5: 0.021801735727339018,
+        A6: 0.015128741038208,
+        A7: 0.012039057292368918,
+        A8: 0.010608493341096635,
+        A9: 0.053786121321271335,
+        A10: 0.034915274159800155,
+    },
 }
 
 
@@ -271,7 +301,9 @@ def test_pagerank_scores_as_recorded(reduced, full, variant):
     graph, weighting = variant.split()
     g = reduced if graph == "reduced" else full
     cast = _core_cast(g) if weighting == "core" else g.cast
-    rules = {"billing": stage4.BILLING}.get(weighting, stage4.UNIFORM)
+    rules = {"billing": stage4.BILLING, "outward": stage4.OUTWARD}.get(
+        weighting, stage4.UNIFORM
+    )
     pr = stage4.pagerank(cast, rules=rules)
     expected = _keyed(RECORDED[variant].items())
     assert pr.scores == pytest.approx(expected, rel=1e-9)

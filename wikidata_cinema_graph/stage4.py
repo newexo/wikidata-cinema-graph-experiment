@@ -229,6 +229,9 @@ BILLING: Rules = {
     "works": weighting.billing(),
 }
 UNIFORM: Rules = {"persons": weighting.uniform, "works": weighting.uniform}
+# Outward rules, artist-graph's example: a film steps to its cast by billing, a
+# person to each of their films equally.
+OUTWARD: Rules = {"persons": weighting.uniform, "works": weighting.billing()}
 
 _KIND = {True: "actor", False: "film"}
 
@@ -242,8 +245,8 @@ def pagerank(
     artist-graph.
 
     ``rules`` are the persons' and the works' outward rules: ``UNIFORM``, where
-    every credit is equally likely, or ``BILLING``, as cinema_game has weighted
-    billing since 2020. artist-graph iterates until the
+    every credit is equally likely; ``BILLING``, as cinema_game has weighted
+    billing since 2020; or ``OUTWARD``. artist-graph iterates until the
     total change is below its tolerance, and refuses to return scores that have
     not converged.
     """

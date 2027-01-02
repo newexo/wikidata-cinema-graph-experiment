@@ -68,6 +68,11 @@ WEIGHTINGS = {
         "persons": weighting.by_edge(_share_of_work),
         "works": weighting.billing(exponent=MURDOCK),
     },
+    # Outward rules: a film's cast by billing, a person's films uniformly.
+    "outward": {
+        "persons": weighting.uniform,
+        "works": weighting.billing(exponent=MURDOCK),
+    },
 }
 VARIANTS = sorted(WEIGHTINGS)
 
@@ -89,6 +94,7 @@ def _stage4(cast, variant):
     rules = {
         "uniform": stage4.UNIFORM,
         "billing": stage4.BILLING,
+        "outward": stage4.OUTWARD,
     }[variant]
     result = stage4.pagerank(cast, rules=rules)
     kinds = {"film": WorkNode, "actor": PersonNode}
@@ -112,3 +118,10 @@ def test_billing_changes_the_ranks(graph, cast):
     # Otherwise the weighted agreement would prove nothing about the weights.
     uniform, billing = _stage4(cast, "uniform"), _stage4(cast, "billing")
     assert max(abs(uniform[n] - billing[n]) for n in uniform) > 1e-3
+
+
+def test_outward_rules_change_the_ranks_from_billing(graph, cast):
+    # A1 to A3 are billed in both films, at different places in casts of
+    # different sizes, so stepping to films uniformly moves their ranks.
+    billing, outward = _stage4(cast, "billing"), _stage4(cast, "outward")
+    assert max(abs(billing[n] - outward[n]) for n in billing) > 1e-4

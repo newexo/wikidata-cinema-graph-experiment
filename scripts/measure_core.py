@@ -113,6 +113,7 @@ def main(argv=None) -> int:
         variants = (
             ("reduced", g.cast, stage4_.UNIFORM),
             ("billing", g.cast, stage4_.BILLING),
+            ("outward", g.cast, stage4_.OUTWARD),
         )
     else:
         variants = (
@@ -123,6 +124,7 @@ def main(argv=None) -> int:
                 stage4_.UNIFORM,
             ),
             ("billing", g.cast, stage4_.BILLING),
+            ("outward", g.cast, stage4_.OUTWARD),
         )
     for variant, cast, rules in variants:
         pr = stage4_.pagerank(cast, rules=rules)

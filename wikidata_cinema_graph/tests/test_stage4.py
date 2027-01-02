@@ -174,6 +174,7 @@ def test_the_command_prints_the_measurements(tmp_path, capsys):
         "PageRank full:" in out
         and "PageRank core:" in out
         and "PageRank billing:" in out
+        and "PageRank outward:" in out
     )
     assert "AUC actors full:" in out
     assert "AUC films" not in out
@@ -192,6 +193,7 @@ def test_the_command_can_measure_the_reduced_core(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "reduced core: 1 films, 1 actors" in out
     assert "PageRank reduced:" in out and "PageRank billing:" in out
+    assert "PageRank outward:" in out
     assert "PageRank full:" not in out
 
 
