@@ -39,6 +39,8 @@ from .synthetic_world import (
 
 pytestmark = pytest.mark.characterization
 
+RULES = {False: stage4.UNIFORM, True: stage4.BILLING}
+
 
 @pytest.fixture(scope="module")
 def reduced(demo_conn):
@@ -154,7 +156,7 @@ def _core_cast(g):
 def test_reduced_pagerank_is_of_the_largest_component(reduced):
     # 13 nodes in two pieces: F1, F2, F9 and A1 to A7 (10), and F8's (3).
     for weighted in (False, True):
-        pr = stage4.pagerank(reduced.cast, weighted=weighted)
+        pr = stage4.pagerank(reduced.cast, rules=RULES[weighted])
         assert (pr.nodes, pr.components, pr.largest) == (13, 2, 10)
         assert sum(pr.scores.values()) == pytest.approx(1.0)
 
@@ -166,7 +168,7 @@ def test_full_pagerank_is_of_the_largest_component(full):
         (_core_cast(full), False, (17, 2, 14)),
         (full.cast, True, (19, 2, 16)),
     ):
-        pr = stage4.pagerank(cast, weighted=weighted)
+        pr = stage4.pagerank(cast, rules=RULES[weighted])
         assert (pr.nodes, pr.components, pr.largest) == expected
         assert sum(pr.scores.values()) == pytest.approx(1.0)
 
@@ -269,7 +271,8 @@ def test_pagerank_scores_as_recorded(reduced, full, variant):
     graph, weighting = variant.split()
     g = reduced if graph == "reduced" else full
     cast = _core_cast(g) if weighting == "core" else g.cast
-    pr = stage4.pagerank(cast, weighted=weighting == "billing")
+    rules = {"billing": stage4.BILLING}.get(weighting, stage4.UNIFORM)
+    pr = stage4.pagerank(cast, rules=rules)
     expected = _keyed(RECORDED[variant].items())
     assert pr.scores == pytest.approx(expected, rel=1e-9)
 
@@ -292,7 +295,7 @@ def test_auc_where_the_marked_actor_is_outside_the_component(reduced, full):
 def test_auc_where_the_marked_actor_is_inside_the_component(full):
     # In the full graph A10 beats A11 (outside, 0); it loses to A3, as recorded.
     for weighted in (False, True):
-        scores = stage4.pagerank(full.cast, weighted=weighted).scores
+        scores = stage4.pagerank(full.cast, rules=RULES[weighted]).scores
         assert stage4.auc(scores, "actor", ACTOR_MARKS) == 0.5
 
 

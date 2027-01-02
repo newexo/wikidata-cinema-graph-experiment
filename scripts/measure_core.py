@@ -110,15 +110,22 @@ def main(argv=None) -> int:
     core_films = {g.films[i] for i in g.core_films}
     if args.reduced:
         # Every film in the reduced graph is a core film.
-        variants = (("reduced", g.cast, False), ("billing", g.cast, True))
+        variants = (
+            ("reduced", g.cast, stage4_.UNIFORM),
+            ("billing", g.cast, stage4_.BILLING),
+        )
     else:
         variants = (
-            ("full", g.cast, False),
-            ("core", {w: ps for w, ps in g.cast.items() if w in core_films}, False),
-            ("billing", g.cast, True),
+            ("full", g.cast, stage4_.UNIFORM),
+            (
+                "core",
+                {w: ps for w, ps in g.cast.items() if w in core_films},
+                stage4_.UNIFORM,
+            ),
+            ("billing", g.cast, stage4_.BILLING),
         )
-    for variant, cast, weighted in variants:
-        pr = stage4_.pagerank(cast, weighted=weighted)
+    for variant, cast, rules in variants:
+        pr = stage4_.pagerank(cast, rules=rules)
         print(
             f"PageRank {variant}: {pr.components:,} components; largest"
             f" {pr.largest:,} of {pr.nodes:,} nodes ({pr.largest / pr.nodes:.1%});"

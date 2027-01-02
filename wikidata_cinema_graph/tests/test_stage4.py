@@ -1,12 +1,12 @@
 import math
 
 import pytest
+from art_graph.graph.pagerank import DAMPING as D
+from art_graph.graph.pagerank import NotConverged
 
 from .. import core, reduction, stage4, store
 from . import commands
 from .test_core import CATEGORIES, fill
-
-D = stage4.DAMPING
 
 
 def database(cast, core_films):
@@ -120,7 +120,7 @@ def test_pagerank_is_computed_on_the_largest_connected_component(square):
 
 
 def test_weighted_pagerank_follows_billing_with_art_graphs_decay():
-    pr = stage4.pagerank({"F": ["A", "B"]}, weighted=True)
+    pr = stage4.pagerank({"F": ["A", "B"]}, rules=stage4.BILLING)
     u = (1 - D) / 3
     film = u * (1 + 2 * D) / (1 - D * D)
     first = 1 / (1 + math.exp(-0.77))
@@ -129,7 +129,7 @@ def test_weighted_pagerank_follows_billing_with_art_graphs_decay():
 
 
 def test_pagerank_refuses_to_stop_short_of_convergence():
-    with pytest.raises(stage4.NotConverged):
+    with pytest.raises(NotConverged):
         stage4.pagerank({"F": ["A", "B"]}, max_iterations=2)
 
 

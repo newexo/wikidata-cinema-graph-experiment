@@ -4,23 +4,20 @@ Read-only on the stage 3 database. Everything here is exact: puzzle counts are
 counted, not sampled, and PageRank iterates until it has converged.
 """
 
-import math
+import functools
 import sqlite3
 from dataclasses import dataclass
 
+import networkx as nx
 import numpy as np
 import scipy.sparse as sp
-from art_graph.graph.weighting import normalized_exponential_decay
-from scipy.sparse.csgraph import connected_components
+from art_graph.cinema import ACTING
+from art_graph.graph import pagerank as ag_pagerank
+from art_graph.graph import weighting
+from art_graph.graph.node_types import PersonNode, ProfessionalNode, WorkNode
 
 from .familiarity import auc as _auc
 
-DAMPING = 0.85
-# The total change in an iteration, below which PageRank has converged.
-# networkx's default stops at the number of nodes times 1e-6, which on the full
-# graph is 0.41 and ends after one iteration.
-TOLERANCE = 1e-12
-MAX_ITERATIONS = 100_000
 BLOCK = 500
 
 
@@ -184,10 +181,6 @@ def dominance(g: Graph, tops=(10, 100, 1000), leaders: int = 15) -> Dominance:
     )
 
 
-class NotConverged(Exception):
-    pass
-
-
 @dataclass(frozen=True)
 class PageRank:
     # Keyed by ("film", qid) or ("actor", qid), for the largest component only.
@@ -199,65 +192,73 @@ class PageRank:
     change: float
 
 
+def _graph(cast: dict[str, list[str]]) -> nx.Graph:
+    """The film-actor graph, each credit an acting job at its place in the cast."""
+    g = nx.Graph()
+    for film, people in cast.items():
+        for position, person in enumerate(people, 1):
+            g.add_edge(
+                PersonNode(person),
+                WorkNode(film),
+                jobs=[{"name": ACTING, "position": position, "characters": []}],
+            )
+    return g
+
+
+@functools.cache
+def _shares(n: int) -> tuple[float, ...]:
+    return tuple(weighting.normalized_exponential_decay(n).tolist())
+
+
+def _share_of_billing(
+    g: nx.Graph, person: ProfessionalNode, work: ProfessionalNode
+) -> float:
+    """The person's share of the work's billing: the Murdock decay at their
+    position, normalized over the work's cast."""
+    position = g.edges[work, person]["jobs"][0]["position"]
+    return _shares(len(g[work]))[position - 1]
+
+
+Rules = dict[str, weighting.Rule]
+
+# The billing model cinema_game has used since 2020: each credit weighted by the
+# actor's share of the film's billing, in both directions. From a film, billing()
+# gives the same steps as those shares.
+BILLING: Rules = {
+    "persons": weighting.by_edge(_share_of_billing),
+    "works": weighting.billing(),
+}
+UNIFORM: Rules = {"persons": weighting.uniform, "works": weighting.uniform}
+
+_KIND = {True: "actor", False: "film"}
+
+
 def pagerank(
     cast: dict[str, list[str]],
-    weighted: bool = False,
-    damping: float = DAMPING,
-    tolerance: float = TOLERANCE,
-    max_iterations: int = MAX_ITERATIONS,
+    rules: Rules = UNIFORM,
+    max_iterations: int = ag_pagerank.MAX_ITERATIONS,
 ) -> PageRank:
-    """PageRank of the film-actor graph's largest connected component.
+    """PageRank of the film-actor graph's largest connected component, by
+    artist-graph.
 
-    Weighted, each film's edges follow its billing, with art-graph's
-    normalized exponential decay. Iterates until the total change is below
-    tolerance, and refuses to return scores that have not converged.
+    ``rules`` are the persons' and the works' outward rules: ``UNIFORM``, where
+    every credit is equally likely, or ``BILLING``, as cinema_game has weighted
+    billing since 2020. artist-graph iterates until the
+    total change is below its tolerance, and refuses to return scores that have
+    not converged.
     """
-    nodes: dict[tuple[str, str], int] = {}
-
-    def index(key):
-        return nodes.setdefault(key, len(nodes))
-
-    rows, cols, weights = [], [], []
-    for film, people in cast.items():
-        w = (
-            normalized_exponential_decay(len(people))
-            if weighted
-            else np.ones(len(people))
-        )
-        f = index(("film", film))
-        for person, x in zip(people, w):
-            a = index(("actor", person))
-            rows += [f, a]
-            cols += [a, f]
-            weights += [x, x]
-    n = len(nodes)
-    adjacency = sp.csr_matrix((weights, (rows, cols)), shape=(n, n))
-    components, labels = connected_components(adjacency, directed=False)
-    keep = np.flatnonzero(labels == np.argmax(np.bincount(labels)))
-    adjacency = adjacency[keep][:, keep].tocsr()
-    m = len(keep)
-    degree = np.asarray(adjacency.sum(axis=1)).ravel()
-    walk = (sp.diags(1 / degree) @ adjacency).T.tocsr()
-    x = np.full(m, 1 / m)
-    change = math.inf
-    for iteration in range(1, max_iterations + 1):
-        following = damping * (walk @ x) + (1 - damping) / m
-        change = float(np.abs(following - x).sum())
-        x = following
-        if change < tolerance:
-            break
-    else:
-        raise NotConverged(
-            f"no convergence after {max_iterations:,} iterations; change {change:.2e}"
-        )
-    keys = list(nodes)
+    g = _graph(cast)
+    pieces = list(nx.connected_components(g))
+    largest = g.subgraph(max(pieces, key=len))
+    w = weighting.weight_matrix(largest, **rules)
+    result = ag_pagerank.pagerank(w, max_iterations=max_iterations)
     return PageRank(
-        {keys[keep[i]]: float(x[i]) for i in range(m)},
-        n,
-        int(components),
-        m,
-        iteration,
-        change,
+        {(_KIND[n.is_person], n.id): score for n, score in result.ranks.items()},
+        len(g),
+        len(pieces),
+        len(largest),
+        result.iterations,
+        result.change,
     )
 
 

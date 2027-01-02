@@ -219,14 +219,19 @@ measurements. It only reads the SQLite file stage 3 wrote, and stores nothing.
 - **Dominance of prolific actors:** the share of paths between core actors
   that the top 10, 100 and 1,000 middle actors carry, and the actors who share
   a film with the most core actors.
-- **PageRank:** for the full graph, the graph of core films and their casts,
-  and the full graph weighted by billing. Each film's edges are weighted by
-  art-graph's normalized exponential decay over its cast, in statement order.
-  PageRank is computed on the largest connected component, with damping 0.85,
-  iterating until the total change is below 10⁻¹², and the command stops
-  rather than print scores that have not converged. networkx's default
-  tolerance is the number of nodes times 10⁻⁶, which on the full graph stops
-  after one iteration.
+- **PageRank:** for the full graph and the graph of core films and their casts,
+  unweighted, and for the full graph weighted by billing as cinema_game has
+  since 2020: each credit is weighted by the actor's share of the film's
+  billing, art-graph's normalized exponential decay over its cast in statement
+  order, and the same weight is used in both directions. Each weighting is a
+  pair of artist-graph outward rules.
+
+  PageRank is artist-graph's, computed on the largest connected component with
+  damping 0.85, iterating until the total change is below 10⁻¹², and the
+  command stops rather than print scores that have not converged. networkx's
+  default tolerance is the number of nodes times 10⁻⁶, which on the full graph
+  stops after one iteration. On the full graph each variant takes 20 to 35
+  seconds.
 - **Agreement with a marker's marks,** as AUC, when the marks and the key of a
   fame marking sheet are given. An item outside the largest component scores
   zero.
@@ -416,10 +421,10 @@ make characterization
 
 - `test_demo_database.py`, above, pins each stage's tables on the demo
   database.
-- `test_characterization_pagerank.py` checks that stage 4's PageRank agrees
-  with artist-graph's under the equivalent weighting, uniform and billing with
-  the Murdock exponent, and that both agree with networkx's PageRank on a
-  directed graph carrying the frozen weights.
+- `test_characterization_pagerank.py` checks that each of stage 4's PageRank
+  variants, uniform and billing, agrees with artist-graph's
+  PageRank under rules written independently in the test, and that both agree
+  with networkx's PageRank on a directed graph carrying the frozen weights.
 - `test_characterization_stage4.py` pins stage 4's measurements: sizes,
   puzzles, dominance, PageRank and AUC against synthetic marks.
 - `test_characterization_scripts.py` runs each script on the synthetic dump,
