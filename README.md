@@ -359,6 +359,10 @@ didn't. The database is opened read-only.
 ## Development
 
 `make check` runs the formatting check, the linter and the tests, as CI does.
+CI runs on pull requests into main and on demand, never on a push. An ordinary
+pull request tests the lowest supported Python; a release pull request, from a
+`release/X.Y.0` branch, and a manual run test every version. Pull requests into
+feature and release branches run no CI, so check each change locally first.
 `make format` fixes formatting and import order. The other targets, and the
 conventions they enforce, come from [the template](https://github.com/newexo/template)
 this project was created from; its README explains them.

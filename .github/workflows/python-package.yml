@@ -1,12 +1,14 @@
 name: Python package
 
-# A minor or major release gathers its changes in a release/X.Y.0 branch,
-# so pull requests into it and merges to it are tested as well.
+# CI runs on pull requests into main and on demand, never on a push. A merge
+# does not rerun it; start a run on main by hand ("Run workflow", or
+# `gh workflow run python-package.yml --ref main`) when you want one. Pull
+# requests into a feature/... or release/... branch run nothing: each change is
+# checked locally, and the release pull request into main is tested in full.
 on:
-  push:
-    branches: [ "main", "release/**" ]
   pull_request:
-    branches: [ "main", "release/**" ]
+    branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,7 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        # Ordinary pull requests test only the lowest supported Python. Pull
+        # requests from release/... branches and manual runs test every version.
+        python-version: ${{ fromJSON((startsWith(github.head_ref, 'release/') || github.event_name != 'pull_request') && '["3.11", "3.12", "3.13", "3.14"]' || '["3.11"]') }}
 
     steps:
     - uses: actions/checkout@v7
