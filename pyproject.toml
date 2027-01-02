@@ -80,6 +80,8 @@ patch = ["_exit"]
 omit = [
     "*/tests/*",
     "*/__pycache__/*",
+    # A check make runs, not a command the tests run.
+    "scripts/import_boundaries.py",
 ]
 
 [tool.coverage.report]
@@ -92,6 +94,22 @@ exclude_lines = [
 ]
 
 [tool.deptry]
+# The scripts in scripts/ are run as files, not installed, so deptry cannot
+# tell they are this project's own modules when the tests or other scripts
+# import them.
+known_first_party = [
+    "_ask_models",
+    "build_professional_graph",
+    "choose_core",
+    "decide_kind",
+    "evidence",
+    "fame_sheets",
+    "familiarity",
+    "familiarity_summary",
+    "load_from_dump",
+    "measure_core",
+]
+
 # The test suite imports pytest, which is correctly a dev dependency.
 [tool.deptry.per_rule_ignores]
 DEP004 = ["pytest"]

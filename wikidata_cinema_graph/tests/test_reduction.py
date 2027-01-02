@@ -1,6 +1,7 @@
 import pytest
 
-from .. import cli, core, reduction, store
+from .. import core, reduction, store
+from . import commands
 from .test_core import fill
 
 ENGLISH, FRENCH = reduction.ENGLISH, "Q150"
@@ -129,7 +130,7 @@ def test_the_stage3_command_reduces_the_core(tmp_path, capsys):
     categories.write_text("qid,label,family,kind\nC1,Best Picture,Q19020,competitive\n")
 
     args = ["--db", str(path), "--categories", str(categories), "--top-billed", "1"]
-    assert cli.stage3(args) == 0
+    assert commands.choose_core(args) == 0
 
     out = capsys.readouterr().out
     assert "1 English-language core film" in out and "top 1 billed" in out

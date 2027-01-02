@@ -2,7 +2,8 @@ import csv
 
 import pytest
 
-from .. import cli, core, fame_sheets, familiarity, store
+from .. import core, fame_sheets, familiarity, store
+from . import commands
 
 ACTORS = {
     "A1": "Anna Berg",
@@ -239,7 +240,7 @@ def stage3_db(tmp_path):
 
 def test_the_command_refuses_a_missing_database(tmp_path, capsys):
     argv = ["--db", str(tmp_path / "none.db"), "--sheets", str(tmp_path)]
-    assert cli.familiarity([*argv, "--out", str(tmp_path), "--model", "m"]) == 2
+    assert commands.familiarity([*argv, "--out", str(tmp_path), "--model", "m"]) == 2
     assert "does not exist" in capsys.readouterr().err
 
 
@@ -247,7 +248,7 @@ def test_the_command_refuses_a_database_without_stage3(tmp_path, capsys):
     path = tmp_path / "w.db"
     store.connect(path).close()
     argv = ["--db", str(path), "--sheets", str(tmp_path), "--out", str(tmp_path)]
-    assert cli.familiarity([*argv, "--model", "m"]) == 2
+    assert commands.familiarity([*argv, "--model", "m"]) == 2
     assert "run stage 3 first" in capsys.readouterr().err
 
 
@@ -268,9 +269,24 @@ def test_the_command_asks_each_model_in_turn(tmp_path, monkeypatch, capsys):
     out = tmp_path / "out"
     argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
     argv += ["--decoys", "1", "--model", "m1", "--model", "m:2"]
-    assert cli.familiarity(argv) == 0
+    assert commands.familiarity(argv) == 0
     assert sorted(p.name for p in out.iterdir()) == ["items.csv", "m1.csv", "m_2.csv"]
     assert asked == ["m1"] * 4 + ["m:2"] * 4
+
+
+def test_the_command_refuses_more_decoys_than_the_core_can_give(tmp_path, capsys):
+    db = stage3_db(tmp_path)
+    sheets = tmp_path / "sheets"
+    sheets.mkdir()
+    conn = store.connect(db)
+    s = fame_sheets.Sample(actors=["A1"], films=["F1"])
+    fame_sheets.write(sheets, fame_sheets.tables(conn, s))
+    conn.close()
+    out = tmp_path / "out"
+    argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
+    assert commands.familiarity([*argv, "--decoys", "99", "--model", "m"]) == 2
+    assert capsys.readouterr().err.startswith("refused: ")
+    assert not out.exists()
 
 
 def test_the_summary_command_prints_a_row_per_model_and_kind(tmp_path, capsys):
@@ -294,7 +310,7 @@ def test_the_summary_command_prints_a_row_per_model_and_kind(tmp_path, capsys):
     argv = ["--results", str(results)]
     argv += ["--actors-marks", str(marks / "actors-marks.csv")]
     argv += ["--films-marks", str(marks / "films-marks.csv")]
-    assert cli.familiarity_summary(argv) == 0
+    assert commands.familiarity_summary(argv) == 0
     out = capsys.readouterr().out
     assert "m1" in out and "film" in out
     assert "0 of 0 actors and 1 of 2 films marked y" in out
@@ -400,7 +416,7 @@ def test_the_evidence_command_asks_each_model(tmp_path, monkeypatch, capsys):
     out = tmp_path / "out"
     argv = ["--db", str(db), "--sheets", str(sheets), "--out", str(out), "--prefix", ""]
     argv += ["--decoys", "1", "--model", "m1"]
-    assert cli.evidence(argv) == 0
+    assert commands.evidence(argv) == 0
     assert sorted(p.name for p in out.iterdir()) == ["items.csv", "m1.csv"]
     assert seen == [familiarity.EVIDENCE_TOKENS] * 4
 
@@ -418,6 +434,17 @@ def test_the_summary_command_reads_evidence_files(tmp_path, capsys):
     actors = tmp_path / "actors-marks.csv"
     actors.write_text("number,name,recognise as an actor (y/n)\n")
     argv = ["--results", str(results), "--actors-marks", str(actors)]
-    assert cli.familiarity_summary([*argv, "--films-marks", str(marks)]) == 0
+    assert commands.familiarity_summary([*argv, "--films-marks", str(marks)]) == 0
     out = capsys.readouterr().out
     assert "auc" in out and "1.00" in out
+
+
+def test_read_marks_takes_y_in_the_last_column_as_marked(tmp_path):
+    path = tmp_path / "marks.csv"
+    path.write_text("number,name,recognise (y/n)\n1,A,y\n2,B,n\n3,C, Y \n4,D,\n")
+    assert familiarity.read_marks(path, "actor") == {
+        ("actor", "1"): 1,
+        ("actor", "2"): 0,
+        ("actor", "3"): 1,
+        ("actor", "4"): 0,
+    }

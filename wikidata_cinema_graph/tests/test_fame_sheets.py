@@ -2,7 +2,8 @@ import random
 
 import pytest
 
-from .. import cli, core, fame_sheets, store
+from .. import core, fame_sheets, store
+from . import commands
 from .test_core import CATEGORIES, fill
 
 # Labels and dates for the fixture's core films, W1, W2 and W6. W6 has neither.
@@ -122,7 +123,7 @@ def test_the_command_writes_the_four_files(tmp_path, capsys):
     out.mkdir()
 
     argv = ["--db", str(path), "--out", str(out), "--actors", "2", "--films", "3"]
-    assert cli.fame_sheets([*argv, "--seed", "5"]) == 0
+    assert commands.fame_sheets([*argv, "--seed", "5"]) == 0
 
     assert sorted(p.name for p in out.iterdir()) == sorted(fame_sheets.FILES)
     printed = capsys.readouterr().out
@@ -132,7 +133,7 @@ def test_the_command_writes_the_four_files(tmp_path, capsys):
 
 def test_the_command_refuses_a_missing_database(tmp_path, capsys):
     argv = ["--db", str(tmp_path / "none.db"), "--out", str(tmp_path)]
-    assert cli.fame_sheets(argv) == 2
+    assert commands.fame_sheets(argv) == 2
     assert "does not exist" in capsys.readouterr().err
     assert not (tmp_path / "none.db").exists()
 
@@ -140,7 +141,7 @@ def test_the_command_refuses_a_missing_database(tmp_path, capsys):
 def test_the_command_refuses_a_database_without_stage3(tmp_path, capsys):
     path = tmp_path / "w.db"
     store.connect(path).close()
-    assert cli.fame_sheets(["--db", str(path), "--out", str(tmp_path)]) == 2
+    assert commands.fame_sheets(["--db", str(path), "--out", str(tmp_path)]) == 2
     assert "run stage 3 first" in capsys.readouterr().err
 
 
@@ -151,7 +152,7 @@ def test_the_command_refuses_a_sample_larger_than_the_core(tmp_path, capsys):
     conn.close()
     out = tmp_path / "sheets"
     out.mkdir()
-    assert cli.fame_sheets(["--db", str(path), "--out", str(out)]) == 2
+    assert commands.fame_sheets(["--db", str(path), "--out", str(out)]) == 2
     assert "refused" in capsys.readouterr().err
     assert list(out.iterdir()) == []
 
@@ -163,5 +164,5 @@ def test_the_command_refuses_to_overwrite(tmp_path, capsys):
     conn.close()
     (tmp_path / "actors-sheet.csv").write_text("kept\n")
     argv = ["--db", str(path), "--out", str(tmp_path), "--actors", "1", "--films", "1"]
-    assert cli.fame_sheets(argv) == 2
+    assert commands.fame_sheets(argv) == 2
     assert "actors-sheet.csv" in capsys.readouterr().err

@@ -2,7 +2,8 @@ import sqlite3
 
 import pytest
 
-from .. import cli, stage1, store
+from .. import stage1, store
+from . import commands
 from .dump_line import line, statement
 
 WORK = line(
@@ -209,11 +210,11 @@ def test_main_runs_a_trial_and_extends_it(tmp_path, capsys):
         *("--workers", "0", "--block-size", "3"),
     ]
 
-    assert cli.main([*args, "--limit", "4"]) == 0
+    assert commands.load_from_dump([*args, "--limit", "4"]) == 0
     out = capsys.readouterr().out
     assert "block 1" in out and "stopped at line 4" in out
 
-    assert cli.main(args) == 0
+    assert commands.load_from_dump(args) == 0
     out = capsys.readouterr().out
     assert "resuming after line 4" in out and "end of the dump" in out
 
@@ -233,8 +234,10 @@ def test_main_refuses_another_dump(tmp_path, capsys):
     db_path = tmp_path / "w.db"
     first = write_dump(tmp_path / "a.json.bz2")
     second = write_dump(tmp_path / "b.json.bz2")
-    cli.main(["--dump", str(first), "--db", str(db_path), "--limit", "4"])
-    assert cli.main(["--dump", str(second), "--db", str(db_path)]) == 2
+    commands.load_from_dump(
+        ["--dump", str(first), "--db", str(db_path), "--limit", "4"]
+    )
+    assert commands.load_from_dump(["--dump", str(second), "--db", str(db_path)]) == 2
     assert "a.json.bz2" in capsys.readouterr().err
 
 
@@ -244,5 +247,7 @@ def test_main_refuses_a_database_from_an_older_stage1(tmp_path, capsys):
     conn = store.connect(db_path)
     conn.execute("DROP TABLE work_genres")
     conn.close()
-    assert cli.main(["--dump", str(dump_path), "--db", str(db_path)]) == 2
+    assert (
+        commands.load_from_dump(["--dump", str(dump_path), "--db", str(db_path)]) == 2
+    )
     assert "work_genres" in capsys.readouterr().err

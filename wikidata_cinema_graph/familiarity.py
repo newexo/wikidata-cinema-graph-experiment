@@ -406,3 +406,10 @@ def summarise_evidence(
             )
         )
     return out
+
+
+def read_marks(path: Path, kind: str) -> dict[tuple[str, str], int]:
+    """A marker's marks, by (kind, row number): 1 where the last column is y."""
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.reader(f))[1:]
+    return {(kind, r[0]): int(r[-1].strip().lower() == "y") for r in rows}

@@ -1,6 +1,7 @@
 import pytest
 
-from .. import cli, core, directories, films, store
+from .. import core, directories, films, store
+from . import commands
 
 FILM = films.FILM
 OSCARS, BAFTA = "Q19020", "Q732997"
@@ -228,7 +229,7 @@ def test_a_category_of_an_unknown_kind_is_refused(tmp_path):
 
 
 def test_the_reviewed_category_list_in_data_loads():
-    categories = core.load_categories(directories.data(cli.CATEGORIES))
+    categories = core.load_categories(directories.data(core.CATEGORIES))
     kinds = [kind for _, kind in categories.values()]
     assert (kinds.count("competitive"), kinds.count("honorary")) == (109, 12)
     assert {family for family, _ in categories.values()} == set(core.FAMILIES)
@@ -246,7 +247,9 @@ def test_the_stage3_command_builds_the_tables(tmp_path, capsys):
         "C2,Honorary Award,Q19020,honorary\n"
     )
 
-    assert cli.stage3(["--db", str(path), "--categories", str(categories)]) == 0
+    assert (
+        commands.choose_core(["--db", str(path), "--categories", str(categories)]) == 0
+    )
 
     out = capsys.readouterr().out
     assert "2 core films" in out and "3 core actors" in out
@@ -259,7 +262,7 @@ def test_the_stage3_command_uses_the_list_in_data_by_default(tmp_path):
     path = tmp_path / "w.db"
     conn = store.connect(path)
     fill(conn)
-    reviewed = core.load_categories(directories.data(cli.CATEGORIES))
+    reviewed = core.load_categories(directories.data(core.CATEGORIES))
     conn.executemany(
         "INSERT INTO links VALUES (?, 'P31', ?)",
         [(q, family) for q, (family, _) in reviewed.items()],
@@ -267,7 +270,7 @@ def test_the_stage3_command_uses_the_list_in_data_by_default(tmp_path):
     conn.commit()
     conn.close()
 
-    assert cli.stage3(["--db", str(path)]) == 0
+    assert commands.choose_core(["--db", str(path)]) == 0
 
     conn = store.connect(path)
     assert len(rows(conn, "SELECT category FROM core_categories")) == len(reviewed)
@@ -276,7 +279,7 @@ def test_the_stage3_command_uses_the_list_in_data_by_default(tmp_path):
 
 def test_the_stage3_command_refuses_a_missing_database(tmp_path, capsys):
     path = tmp_path / "missing.db"
-    assert cli.stage3(["--db", str(path)]) == 2
+    assert commands.choose_core(["--db", str(path)]) == 2
     assert "missing.db" in capsys.readouterr().err
     assert not path.exists()
 
@@ -284,7 +287,7 @@ def test_the_stage3_command_refuses_a_missing_database(tmp_path, capsys):
 def test_the_stage3_command_refuses_a_database_without_stage2(tmp_path, capsys):
     path = tmp_path / "w.db"
     store.connect(path).close()
-    assert cli.stage3(["--db", str(path)]) == 2
+    assert commands.choose_core(["--db", str(path)]) == 2
     assert "stage 2" in capsys.readouterr().err
 
 
@@ -293,5 +296,5 @@ def test_the_stage3_command_refuses_a_database_from_an_older_stage1(tmp_path, ca
     conn = store.connect(path)
     conn.execute("DROP TABLE work_genres")
     conn.close()
-    assert cli.stage3(["--db", str(path)]) == 2
+    assert commands.choose_core(["--db", str(path)]) == 2
     assert "work_genres" in capsys.readouterr().err

@@ -1,6 +1,7 @@
 import pytest
 
-from .. import cli, directories, films, store
+from .. import directories, films, store
+from . import commands
 
 FILM, ANIMATED = films.FILM, films.ANIMATED_FILM
 
@@ -222,7 +223,7 @@ def test_exclusions_are_read_from_a_csv_file(tmp_path):
 
 
 def test_the_reviewed_exclusion_list_in_data_loads():
-    exclusions = films.load_exclusions(directories.data(cli.EXCLUSIONS))
+    exclusions = films.load_exclusions(directories.data(films.EXCLUSIONS))
     assert all(qid.startswith("Q") for qid in exclusions)
 
 
@@ -234,7 +235,9 @@ def test_the_stage2_command_builds_the_tables(tmp_path, capsys):
     exclusions = tmp_path / "exclusions.csv"
     exclusions.write_text("qid,label,reason\nQ4,television film,made for television\n")
 
-    assert cli.stage2(["--db", str(path), "--exclusions", str(exclusions)]) == 0
+    assert (
+        commands.decide_kind(["--db", str(path), "--exclusions", str(exclusions)]) == 0
+    )
 
     out = capsys.readouterr().out
     assert "2 films" in out and "2 animated" in out and "2 listed" in out
@@ -248,14 +251,14 @@ def test_the_stage2_command_uses_the_list_in_data_by_default(tmp_path):
     path = tmp_path / "w.db"
     conn = store.connect(path)
     fill(conn)
-    reviewed = films.load_exclusions(directories.data(cli.EXCLUSIONS))
+    reviewed = films.load_exclusions(directories.data(films.EXCLUSIONS))
     conn.executemany(
         "INSERT INTO links VALUES (?, 'P279', ?)", [(q, FILM) for q in reviewed]
     )
     conn.commit()
     conn.close()
 
-    assert cli.stage2(["--db", str(path)]) == 0
+    assert commands.decide_kind(["--db", str(path)]) == 0
 
     conn = store.connect(path)
     used = column(
@@ -268,7 +271,7 @@ def test_the_stage2_command_uses_the_list_in_data_by_default(tmp_path):
 
 def test_the_stage2_command_refuses_a_missing_database(tmp_path, capsys):
     path = tmp_path / "missing.db"
-    assert cli.stage2(["--db", str(path)]) == 2
+    assert commands.decide_kind(["--db", str(path)]) == 2
     assert "missing.db" in capsys.readouterr().err
     assert not path.exists()
 
@@ -278,5 +281,5 @@ def test_the_stage2_command_refuses_a_database_from_an_older_stage1(tmp_path, ca
     conn = store.connect(path)
     conn.execute("DROP TABLE work_genres")
     conn.close()
-    assert cli.stage2(["--db", str(path)]) == 2
+    assert commands.decide_kind(["--db", str(path)]) == 2
     assert "work_genres" in capsys.readouterr().err
